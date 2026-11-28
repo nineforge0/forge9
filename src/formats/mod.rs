@@ -18,6 +18,7 @@ pub mod rt_census;
 pub mod sgd5;
 pub mod texture;
 pub mod uniformity;
+pub mod wardrobe;
 pub mod xbch;
 
 pub(crate) fn u16_at(data: &[u8], at: usize) -> Option<u16> {

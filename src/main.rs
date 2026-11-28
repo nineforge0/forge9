@@ -114,6 +114,12 @@ enum Command {
         xml: bool,
     },
     /// Recursively list nested RPF9 archives
+    /// List wardrobe catalog entries: texture bindings per drawable part
+    Wardrobe {
+        archive: PathBuf,
+        /// Entry index of the wardrobe PSIN resource, `a/b` for nested archives
+        index: String,
+    },
     Tree {
         archive: PathBuf,
         /// Max depth
@@ -535,6 +541,7 @@ fn main() -> Result<()> {
             let hex = |s: Option<String>| s.map(|s| u64::from_str_radix(s.trim_start_matches("0x"), 16).with_context(|| format!("bad hex id {s:?}"))).transpose();
             cmd_ped_meta(&load_entry(&archive, &crypto, &index)?, variations, hex(part)?, hex(normal)?)
         }
+        Command::Wardrobe { archive, index } => cmd_wardrobe(&load_entry(&archive, &crypto, &index)?),
         Command::Tree { archive, depth } => cmd_tree(&archive, &crypto, depth),
         Command::Repack { archive, patch, output, verify } => cmd_repack(&archive, &crypto, &patch, &output, verify),
         Command::Search { archive, magic, ext, min_size, grep, grep_hex, drawable } => {
@@ -642,19 +649,30 @@ fn cmd_serve(archive_path: &PathBuf, port: u16, textures: &[PathBuf], dedup: Opt
         found
     };
 
-    let entries = archive.entries();
-    let mut entry_list = Vec::with_capacity(entries.len());
-    for (i, e) in entries.iter().enumerate() {
-        let name = e.name_hash.and_then(|h| dict.name(h)).map(str::to_string).unwrap_or_else(|| format!("{:#010x}", e.name_hash.unwrap_or(0)));
-        let blocks = archive.read_entry_blocks(e).ok();
-        let kind = match blocks.as_ref().and_then(|b| b.first()).map(|b| &b[..b.len().min(4)]) {
-            Some(b"ADAT") => "audio",
-            Some(b"KB2a" | b"KB2b" | b"KB2c" | b"KB2d" | b"KB2e" | b"KB2f" | b"KB2g" | b"KB2h" | b"KB2i" | b"KB2j") => "video",
-            Some(_) if blocks.as_ref().is_some_and(|bl| { let all = bl.concat(); drawable::looks_like(&all) || drawable::dictionary(&all).is_some() || drawable::fragment_offset(&all).is_some() }) => "model",
-            _ => "data",
+    let mut entry_list = Vec::new();
+    eprintln!("indexing archive entries (recursing into nested RPF9s)...");
+    walk(&archive, "", crypto, &mut |path, a, e, nested| {
+        if nested { return; }
+        let ext = a.sniff(e);
+        let name_str = e.name_hash.and_then(|h| dict.name(h)).map(str::to_string)
+            .unwrap_or_else(|| format!("{:#010x}", e.name_hash.unwrap_or(0)));
+        let kind = match ext {
+            "awc" | "audio" => "audio",
+            "bk2" => "video",
+            "dr" | "dd" | "ft" => "model",
+            "psin" | "ymt" | "meta" => "data",
+            _ => {
+                let head = a.head(e, 4);
+                if head.starts_with(b"ADAT") { "audio" }
+                else if head.len() >= 4 && head[0] == b'K' && head[1] == b'B' && head[2] == b'2' { "video" }
+                else { ext }
+            }
         };
-        entry_list.push(serde_json::json!({ "index": i, "name": name, "size": e.size, "kind": kind }));
-    }
+        entry_list.push(serde_json::json!({
+            "index": path, "name": format!("{name_str}.{ext}"), "size": e.size, "kind": kind
+        }));
+    })?;
+    eprintln!("{} entries indexed", entry_list.len());
     let entry_json = serde_json::to_string(&entry_list)?;
 
     let viewer_html = include_str!("../viewer/index.html");
@@ -669,75 +687,67 @@ fn cmd_serve(archive_path: &PathBuf, port: u16, textures: &[PathBuf], dedup: Opt
         let (status, content_type, body): (u16, &str, Vec<u8>) = match url.as_str() {
             "/" => (200, "text/html; charset=utf-8", viewer_html.as_bytes().to_vec()),
             "/api/entries" => (200, "application/json", entry_json.as_bytes().to_vec()),
+            "/api/version" => (200, "application/json", serde_json::json!({"version": env!("CARGO_PKG_VERSION")}).to_string().into_bytes()),
             path if path.starts_with("/api/entry/") => {
-                let parts: Vec<&str> = path.strip_prefix("/api/entry/").unwrap().splitn(2, '/').collect();
-                match (parts.first().and_then(|s| s.parse::<usize>().ok()), parts.get(1).copied()) {
-                    (Some(idx), Some("model.glb")) if idx < entries.len() => {
-                        match archive.read_entry_blocks(&entries[idx]) {
-                            Ok(blocks) => {
-                                match drawable::parse_blocks(&blocks, 0) {
-                                    Ok(mut d) => {
-                                        // resolve textures
-                                        for m in &mut d.materials {
-                                            for t in &m.textures {
-                                                let slot = match t.param {
-                                                    drawable::DIFFUSE_PARAM => Some(&mut m.base_color),
-                                                    drawable::BUMP_PARAM => Some(&mut m.normal),
-                                                    drawable::EMISSIVE_PARAM => Some(&mut m.emissive),
-                                                    _ => None,
-                                                };
-                                                let normal = t.param == drawable::BUMP_PARAM;
-                                                if let Some(slot) = slot {
-                                                    if let Some((si, ti)) = texture_location_stores(&tex_stores, &dedup_map, t.key) {
-                                                        if let Ok(mut s) = texture::LazyStore::open(&tex_stores[si]) {
-                                                            let tex = s.textures[ti].clone();
-                                                            if s.load(&tex).is_ok() {
-                                                                let png = if normal {
-                                                                    texture::material_normal_png(&s.store, &tex).ok().flatten()
-                                                                } else {
-                                                                    texture::material_png(&s.store, &tex).ok()
-                                                                };
-                                                                if let Some(png) = png { *slot = Some(png); }
-                                                            }
+                let rest = path.strip_prefix("/api/entry/").unwrap();
+                let actions = ["model.glb", "audio.opus", "info", "texture.png"];
+                let (entry_path, action) = match rest.rfind('/') {
+                    Some(pos) if actions.contains(&&rest[pos + 1..]) => (&rest[..pos], &rest[pos + 1..]),
+                    _ => (rest, "info"),
+                };
+                match entry_blocks(&raw, crypto, entry_path) {
+                    Err(e) => (500, "text/plain", format!("entry {entry_path}: {e:#}").into_bytes()),
+                    Ok(blocks) => match action {
+                        "model.glb" => {
+                            match drawable::parse_blocks(&blocks, 0) {
+                                Ok(mut d) => {
+                                    for m in &mut d.materials {
+                                        for t in &m.textures {
+                                            let (slot, normal) = match t.param {
+                                                drawable::DIFFUSE_PARAM => (Some(&mut m.base_color), false),
+                                                drawable::BUMP_PARAM => (Some(&mut m.normal), true),
+                                                drawable::EMISSIVE_PARAM => (Some(&mut m.emissive), false),
+                                                _ => (None, false),
+                                            };
+                                            if let Some(slot) = slot {
+                                                if let Some((si, ti)) = texture_location_stores(&tex_stores, &dedup_map, t.key) {
+                                                    if let Ok(mut s) = texture::LazyStore::open(&tex_stores[si]) {
+                                                        let tex = s.textures[ti].clone();
+                                                        if s.load(&tex).is_ok() {
+                                                            let png = if normal {
+                                                                texture::material_normal_png(&s.store, &tex).ok().flatten()
+                                                            } else {
+                                                                texture::material_png(&s.store, &tex).ok()
+                                                            };
+                                                            if let Some(png) = png { *slot = Some(png); }
                                                         }
                                                     }
                                                 }
                                             }
                                         }
-                                        (200, "model/gltf-binary", drawable::to_glb(&d))
                                     }
-                                    Err(e) => (500, "text/plain", format!("{e:#}").into_bytes()),
+                                    (200, "model/gltf-binary", drawable::to_glb(&d))
                                 }
+                                Err(e) => (500, "text/plain", format!("{e:#}").into_bytes()),
                             }
-                            Err(e) => (500, "text/plain", format!("{e:#}").into_bytes()),
                         }
-                    }
-                    (Some(idx), Some("audio.opus")) if idx < entries.len() => {
-                        match archive.read_entry_blocks(&entries[idx]) {
-                            Ok(blocks) => {
-                                let data = blocks.concat();
-                                match awc::parse(&data).and_then(|a| {
-                                    let s = a.streams.iter().find(|s| s.format.is_some_and(|f| f.codec == 0x0B))
-                                        .context("no Opus stream")?;
-                                    awc::export_stream(&data, s)
-                                }) {
-                                    Ok(opus) => (200, "audio/ogg", opus),
-                                    Err(e) => (500, "text/plain", format!("{e:#}").into_bytes()),
-                                }
+                        "audio.opus" => {
+                            let data = blocks.concat();
+                            match awc::parse(&data).and_then(|a| {
+                                let s = a.streams.iter().find(|s| s.format.is_some_and(|f| f.codec == 0x0B))
+                                    .context("no Opus stream")?;
+                                awc::export_stream(&data, s)
+                            }) {
+                                Ok(opus) => (200, "audio/ogg", opus),
+                                Err(e) => (500, "text/plain", format!("{e:#}").into_bytes()),
                             }
-                            Err(e) => (500, "text/plain", format!("{e:#}").into_bytes()),
                         }
+                        "info" => {
+                            let info = serde_json::json!({ "path": entry_path, "blocks": blocks.len(), "total_size": blocks.iter().map(|b| b.len()).sum::<usize>() });
+                            (200, "application/json", serde_json::to_string_pretty(&info).unwrap().into_bytes())
+                        }
+                        _ => (404, "text/plain", b"not found".to_vec()),
                     }
-                    (Some(idx), Some("info")) if idx < entries.len() => {
-                        let e = &entries[idx];
-                        let info = serde_json::json!({
-                            "index": idx, "name_hash": e.name_hash.map(|h| format!("{:#010x}", h)),
-                            "name": e.name_hash.and_then(|h| dict.name(h)), "size": e.size,
-                            "decoded_size": e.decoded_size,
-                        });
-                        (200, "application/json", serde_json::to_string_pretty(&info)?.into_bytes())
-                    }
-                    _ => (404, "text/plain", b"not found".to_vec()),
                 }
             }
             _ => (404, "text/plain", b"not found".to_vec()),
@@ -1365,6 +1375,20 @@ fn cmd_psin(path: &PathBuf, crypto: &rpf9::crypto::CryptoContext, index: &str, s
     rpf9::psin::print_summary(&container);
     if show_structs { rpf9::psin::print_structs(&container, limit, dict); }
     if xml { rpf9::psin::print_dom(&container, dict); }
+    Ok(())
+}
+
+fn cmd_wardrobe(psin: &[u8]) -> Result<()> {
+    let Some(map) = formats::wardrobe::parse(psin)? else { println!("no wardrobe data"); return Ok(()) };
+    let mut entries: Vec<_> = map.values().collect();
+    entries.sort_by_key(|e| e.part_id);
+    println!("{} parts", entries.len());
+    for e in entries {
+        println!("part {:016x}", e.part_id);
+        for b in &e.bindings {
+            println!("  variation {:08x} diffuse {:016x} normal {:016x} extra {:016x}", b.variation, b.diffuse, b.normal, b.extra);
+        }
+    }
     Ok(())
 }
 
