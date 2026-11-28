@@ -142,9 +142,126 @@ pub fn parse(data: &[u8]) -> Result<Awc> {
     Ok(Awc { version, flags, header_size, streams })
 }
 
+/// Length-prefixed Opus packets from a data chunk, which is split into 2048-byte blocks.
+pub fn opus_packets<'a>(data: &'a [u8], chunk: &Chunk) -> Vec<&'a [u8]> {
+    let start = (chunk.offset as usize).min(data.len());
+    let end = (start + chunk.size as usize).min(data.len());
+    let mut packets = Vec::new();
+    for block in data[start..end].chunks(2048) {
+        let mut pos = 0;
+        while pos + 2 <= block.len() {
+            let len = u16::from_le_bytes([block[pos], block[pos + 1]]) as usize;
+            pos += 2;
+            if len == 0 || pos + len > block.len() { break; }
+            packets.push(&block[pos..pos + len]);
+            pos += len;
+        }
+    }
+    packets
+}
+
+fn ogg_crc(buf: &[u8]) -> u32 {
+    let mut crc = 0u32;
+    for &b in buf {
+        crc ^= u32::from(b) << 24;
+        for _ in 0..8 {
+            crc = if crc & 0x8000_0000 != 0 { (crc << 1) ^ 0x04C1_1DB7 } else { crc << 1 };
+        }
+    }
+    crc
+}
+
+const OGG_SERIAL: u32 = 0x466F_7239;
+
+fn ogg_page(out: &mut Vec<u8>, kind: u8, granule: i64, seq: u32, segs: &[u8], payload: &[u8]) {
+    let start = out.len();
+    out.extend_from_slice(b"OggS\0");
+    out.push(kind);
+    out.extend_from_slice(&granule.to_le_bytes());
+    out.extend_from_slice(&OGG_SERIAL.to_le_bytes());
+    out.extend_from_slice(&seq.to_le_bytes());
+    out.extend_from_slice(&[0; 4]);
+    out.push(segs.len() as u8);
+    out.extend_from_slice(segs);
+    out.extend_from_slice(payload);
+    let crc = ogg_crc(&out[start..]);
+    out[start + 22..start + 26].copy_from_slice(&crc.to_le_bytes());
+}
+
+/// Ogg Opus stream: OpusHead, OpusTags, then audio pages at 960 samples per packet.
+// ponytail: a packet is never split across pages; fine for real Opus (<= 1275 bytes).
+pub fn to_ogg_opus(packets: &[&[u8]], channels: u8, sample_rate: u32) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut head = b"OpusHead".to_vec();
+    head.extend_from_slice(&[1, channels]);
+    head.extend_from_slice(&312u16.to_le_bytes());
+    head.extend_from_slice(&sample_rate.to_le_bytes());
+    head.extend_from_slice(&[0, 0, 0]); // gain, mapping family 0
+    ogg_page(&mut out, 0x02, 0, 0, &[head.len() as u8], &head);
+
+    let vendor = b"forge9";
+    let mut tags = b"OpusTags".to_vec();
+    tags.extend_from_slice(&(vendor.len() as u32).to_le_bytes());
+    tags.extend_from_slice(vendor);
+    tags.extend_from_slice(&0u32.to_le_bytes());
+    ogg_page(&mut out, 0x00, 0, 1, &[tags.len() as u8], &tags);
+
+    let (mut seq, mut granule) = (2u32, 0i64);
+    let (mut segs, mut payload) = (Vec::<u8>::new(), Vec::<u8>::new());
+    for (i, p) in packets.iter().enumerate() {
+        let n = p.len() / 255 + 1; // a multiple of 255 needs a closing 0 segment
+        if segs.len() + n > 255 {
+            ogg_page(&mut out, 0x00, granule, seq, &segs, &payload);
+            seq += 1;
+            segs.clear();
+            payload.clear();
+        }
+        segs.extend(std::iter::repeat(255).take(n - 1));
+        segs.push((p.len() % 255) as u8);
+        payload.extend_from_slice(p);
+        granule += 960;
+        if i + 1 == packets.len() {
+            ogg_page(&mut out, 0x04, granule, seq, &segs, &payload);
+        }
+    }
+    out
+}
+
+/// Export one Opus stream of an AWC as a playable `.opus` file.
+pub fn export_stream(data: &[u8], stream: &Stream) -> Result<Vec<u8>> {
+    let Some(format) = stream.format else { bail!("stream {:#x} has no format", stream.id) };
+    if format.codec != 0x0B { bail!("stream {:#x} is {}, not opus", stream.id, codec_name(format.codec)); }
+    let Some(chunk) = stream.chunk(TAG_DATA) else { bail!("stream {:#x} has no data chunk", stream.id) };
+    let packets = opus_packets(data, chunk);
+    Ok(to_ogg_opus(&packets, format.channels, u32::from(format.sample_rate)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn exports_ogg_opus() {
+        let mut d = vec![0u8; 0x800];
+        let mut at = 0;
+        for len in [3u16, 5, 300] {
+            d[at..at + 2].copy_from_slice(&len.to_le_bytes());
+            d[at + 2..at + 2 + len as usize].fill(0xAB);
+            at += 2 + len as usize;
+        }
+        let s = Stream {
+            id: 1,
+            chunks: vec![Chunk { tag: TAG_DATA, offset: 0, size: 2048 }],
+            format: Some(Format { samples: 2880, sample_rate: 48000, codec: 0x0B, channels: 1 }),
+        };
+        let ogg = export_stream(&d, &s).unwrap();
+        assert!(ogg.starts_with(b"OggS"));
+        assert_eq!(opus_packets(&d, &s.chunks[0]).len(), 3);
+        assert_eq!(ogg.windows(6).filter(|w| w == b"OggS\0\x04").count(), 1); // one EOS page
+        let mut bad = s.clone();
+        bad.format.as_mut().unwrap().codec = 0;
+        assert!(export_stream(&d, &bad).is_err());
+    }
 
     fn chunk(tag: u8, offset: u64, size: u64) -> [u8; 8] {
         ((u64::from(tag) << 56) | (size << 28) | offset).to_le_bytes()

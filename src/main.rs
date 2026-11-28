@@ -394,6 +394,22 @@ enum Command {
     /// Create, verify and apply mod packs
     #[command(subcommand)]
     Mod(ModCommand),
+    /// Launch a local web viewer for browsing archive contents, 3D models, textures and audio
+    Serve {
+        archive: PathBuf,
+        /// HTTP port (default 9090)
+        #[arg(long, default_value_t = 9090)]
+        port: u16,
+        /// Texture stores to resolve material textures
+        #[arg(long, num_args = 1..)]
+        textures: Vec<PathBuf>,
+        /// Archive whose EDUP tables map deduplicated texture keys
+        #[arg(long)]
+        dedup: Option<PathBuf>,
+        /// Open browser automatically
+        #[arg(long, default_value_t = true)]
+        open: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -571,8 +587,149 @@ fn main() -> Result<()> {
             anyhow::ensure!(v.problems.is_empty(), "verify failed: {} problem(s)", v.problems.len());
             Ok(())
         }
+        Command::Serve { archive, port, textures, dedup, open } => {
+            cmd_serve(&archive, port, &textures, dedup.as_ref(), &crypto, &dict, open)
+        }
         Command::Hash { .. } | Command::Texture { .. } | Command::BcpackAnalyze { .. } | Command::Mod(_) | Command::CheckPositions { .. } => unreachable!(),
     }
+}
+
+fn cmd_serve(archive_path: &PathBuf, port: u16, textures: &[PathBuf], dedup: Option<&PathBuf>,
+    crypto: &rpf9::crypto::CryptoContext, dict: &rpf9::hashes::Dict, open_browser: bool) -> Result<()> {
+    use formats::{drawable, texture, awc};
+    let raw = map_file(archive_path)?;
+    let archive = rpf9::reader::Archive::open(&raw, crypto)?;
+    let dir = archive_path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(std::path::Path::new("."));
+    let dedup_map = match dedup {
+        Some(path) => load_dedup(path, crypto)?,
+        None => load_dedup(&dir.join("textures.rpf"), crypto).unwrap_or_default(),
+    };
+    let tex_stores: Vec<PathBuf> = if !textures.is_empty() { textures.to_vec() } else {
+        let mut found: Vec<PathBuf> = std::fs::read_dir(dir).ok().into_iter().flat_map(|rd| rd.filter_map(|e| Some(e.ok()?.path())))
+            .filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("ttpf"))).collect();
+        found.sort();
+        found
+    };
+
+    let entries = archive.entries();
+    let mut entry_list = Vec::with_capacity(entries.len());
+    for (i, e) in entries.iter().enumerate() {
+        let name = e.name_hash.and_then(|h| dict.name(h)).map(str::to_string).unwrap_or_else(|| format!("{:#010x}", e.name_hash.unwrap_or(0)));
+        let blocks = archive.read_entry_blocks(e).ok();
+        let kind = match blocks.as_ref().and_then(|b| b.first()).map(|b| &b[..b.len().min(4)]) {
+            Some(b"ADAT") => "audio",
+            Some(b"KB2a" | b"KB2b" | b"KB2c" | b"KB2d" | b"KB2e" | b"KB2f" | b"KB2g" | b"KB2h" | b"KB2i" | b"KB2j") => "video",
+            Some(_) if blocks.as_ref().is_some_and(|bl| { let all = bl.concat(); drawable::looks_like(&all) || drawable::dictionary(&all).is_some() || drawable::fragment_offset(&all).is_some() }) => "model",
+            _ => "data",
+        };
+        entry_list.push(serde_json::json!({ "index": i, "name": name, "size": e.size, "kind": kind }));
+    }
+    let entry_json = serde_json::to_string(&entry_list)?;
+
+    let viewer_html = include_str!("../viewer/index.html");
+
+    let addr = format!("0.0.0.0:{port}");
+    let server = tiny_http::Server::http(&addr).map_err(|e| anyhow::anyhow!("bind {addr}: {e}"))?;
+    eprintln!("forge9 viewer at http://localhost:{port}");
+    if open_browser { let _ = std::process::Command::new("open").arg(format!("http://localhost:{port}")).spawn(); }
+
+    for req in server.incoming_requests() {
+        let url = req.url().to_string();
+        let (status, content_type, body): (u16, &str, Vec<u8>) = match url.as_str() {
+            "/" => (200, "text/html; charset=utf-8", viewer_html.as_bytes().to_vec()),
+            "/api/entries" => (200, "application/json", entry_json.as_bytes().to_vec()),
+            path if path.starts_with("/api/entry/") => {
+                let parts: Vec<&str> = path.strip_prefix("/api/entry/").unwrap().splitn(2, '/').collect();
+                match (parts.first().and_then(|s| s.parse::<usize>().ok()), parts.get(1).copied()) {
+                    (Some(idx), Some("model.glb")) if idx < entries.len() => {
+                        match archive.read_entry_blocks(&entries[idx]) {
+                            Ok(blocks) => {
+                                match drawable::parse_blocks(&blocks, 0) {
+                                    Ok(mut d) => {
+                                        // resolve textures
+                                        for m in &mut d.materials {
+                                            for t in &m.textures {
+                                                let slot = match t.param {
+                                                    drawable::DIFFUSE_PARAM => Some(&mut m.base_color),
+                                                    drawable::BUMP_PARAM => Some(&mut m.normal),
+                                                    drawable::EMISSIVE_PARAM => Some(&mut m.emissive),
+                                                    _ => None,
+                                                };
+                                                let normal = t.param == drawable::BUMP_PARAM;
+                                                if let Some(slot) = slot {
+                                                    if let Some((si, ti)) = texture_location_stores(&tex_stores, &dedup_map, t.key) {
+                                                        if let Ok(mut s) = texture::LazyStore::open(&tex_stores[si]) {
+                                                            let tex = s.textures[ti].clone();
+                                                            if s.load(&tex).is_ok() {
+                                                                let png = if normal {
+                                                                    texture::material_normal_png(&s.store, &tex).ok().flatten()
+                                                                } else {
+                                                                    texture::material_png(&s.store, &tex).ok()
+                                                                };
+                                                                if let Some(png) = png { *slot = Some(png); }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        (200, "model/gltf-binary", drawable::to_glb(&d))
+                                    }
+                                    Err(e) => (500, "text/plain", format!("{e:#}").into_bytes()),
+                                }
+                            }
+                            Err(e) => (500, "text/plain", format!("{e:#}").into_bytes()),
+                        }
+                    }
+                    (Some(idx), Some("audio.opus")) if idx < entries.len() => {
+                        match archive.read_entry_blocks(&entries[idx]) {
+                            Ok(blocks) => {
+                                let data = blocks.concat();
+                                match awc::parse(&data).and_then(|a| {
+                                    let s = a.streams.iter().find(|s| s.format.is_some_and(|f| f.codec == 0x0B))
+                                        .context("no Opus stream")?;
+                                    awc::export_stream(&data, s)
+                                }) {
+                                    Ok(opus) => (200, "audio/ogg", opus),
+                                    Err(e) => (500, "text/plain", format!("{e:#}").into_bytes()),
+                                }
+                            }
+                            Err(e) => (500, "text/plain", format!("{e:#}").into_bytes()),
+                        }
+                    }
+                    (Some(idx), Some("info")) if idx < entries.len() => {
+                        let e = &entries[idx];
+                        let info = serde_json::json!({
+                            "index": idx, "name_hash": e.name_hash.map(|h| format!("{:#010x}", h)),
+                            "name": e.name_hash.and_then(|h| dict.name(h)), "size": e.size,
+                            "decoded_size": e.decoded_size,
+                        });
+                        (200, "application/json", serde_json::to_string_pretty(&info)?.into_bytes())
+                    }
+                    _ => (404, "text/plain", b"not found".to_vec()),
+                }
+            }
+            _ => (404, "text/plain", b"not found".to_vec()),
+        };
+        let response = tiny_http::Response::from_data(body)
+            .with_status_code(status)
+            .with_header(tiny_http::Header::from_bytes("Content-Type", content_type).unwrap())
+            .with_header(tiny_http::Header::from_bytes("Access-Control-Allow-Origin", "*").unwrap());
+        let _ = req.respond(response);
+    }
+    Ok(())
+}
+
+fn texture_location_stores(stores: &[PathBuf], dedup: &std::collections::HashMap<u64, u64>, key: u64) -> Option<(usize, usize)> {
+    let key = *dedup.get(&key).unwrap_or(&key);
+    for (si, path) in stores.iter().enumerate() {
+        if let Ok(s) = formats::texture::LazyStore::open(path) {
+            if let Some(ti) = s.textures.iter().position(|t| t.hash == key) {
+                return Some((si, ti));
+            }
+        }
+    }
+    None
 }
 
 fn cmd_info(path: &PathBuf, crypto: &rpf9::crypto::CryptoContext) -> Result<()> {
