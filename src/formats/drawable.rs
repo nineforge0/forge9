@@ -209,11 +209,12 @@ pub fn dictionary(sys: &[u8]) -> Option<Vec<usize>> {
 }
 
 /// If `sys` is a fragment resource, return the system offset of the embedded drawable.
-/// A fragment wraps a drawable at the pointer stored at +0x18.
+/// A fragment wraps a drawable at the pointer stored at +0x18. The drawable may be
+/// standalone (own page map) or embedded (page map = 0); try both.
 pub fn fragment_offset(sys: &[u8]) -> Option<usize> {
     let p = u64_at(sys, 0x18).filter(|&p| system_ptr(p))?;
     let at = (p - VIRTUAL_BASE) as usize;
-    header_at(sys, at, false).then_some(at)
+    if header_at(sys, at, false) || header_at(sys, at, true) { Some(at) } else { None }
 }
 
 /// System and graphics page counts from the page map that +0x08 points to.
