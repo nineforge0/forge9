@@ -101,6 +101,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
   padding: 10px 16px; border-radius: 6px; z-index: 6; display: none; max-width: 80%; }
 #err.on { display: block; }
 #status { grid-area: status; background: var(--accent); padding: 0 12px; font: 11px/24px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cat { background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 2px 10px; font-size: 11px; color: var(--muted); transition: all var(--t); }
+.cat:hover { border-color: var(--hl); color: var(--text); }
+.cat.on { background: var(--hl); border-color: var(--hl); color: #fff; }
 
 @media (max-width: 760px) {
   body { grid-template: "top" 44px "main" 1fr "status" 24px / 1fr; }
@@ -129,6 +132,14 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 <aside id="side">
   <input class="search" id="q" type="search" placeholder="Filter entries…" aria-label="Filter entries">
+  <div id="cats" style="display:flex;flex-wrap:wrap;gap:4px;padding:4px 8px">
+    <button class="cat on" data-c="">All</button>
+    <button class="cat" data-c="car|veh|truck|bike|boat">Vehicles</button>
+    <button class="cat" data-c="weap|gun|pistol|rifle|knife">Weapons</button>
+    <button class="cat" data-c="ped|player|head|body|hair">Characters</button>
+    <button class="cat" data-c="prop|sign|bench|lamp|tree|plant">Props</button>
+    <button class="cat" data-c="bldg|build|wall|roof|door|window">Buildings</button>
+  </div>
   <div id="tree"></div>
 </aside>
 
@@ -226,11 +237,25 @@ function tab(name) {
 $('tabs').onclick = e => e.target.dataset.p && tab(e.target.dataset.p);
 
 /* ---------- sidebar ---------- */
-let entries = [], selected = null;
+let entries = [], selected = null, catFilter = '';
+$('cats').onclick = e => {
+  const b = e.target.closest('.cat'); if (!b) return;
+  document.querySelectorAll('.cat').forEach(c => c.classList.remove('on'));
+  b.classList.add('on');
+  catFilter = b.dataset.c || '';
+  renderTree();
+};
+function matchesCat(e) {
+  if (!catFilter) return true;
+  const n = e.name.toLowerCase();
+  return catFilter.split('|').some(p => n.includes(p));
+}
 function renderTree() {
   const q = $('q').value.trim().toLowerCase();
   const groups = {};
-  for (const e of entries) if (!q || e.name.toLowerCase().includes(q)) (groups[group(e)] ??= []).push(e);
+  const filtered = entries.filter(e => (!q || e.name.toLowerCase().includes(q)) && matchesCat(e));
+  filtered.sort((a, b) => (b.size || 0) - (a.size || 0));
+  for (const e of filtered) (groups[group(e)] ??= []).push(e);
   const tree = $('tree'); tree.textContent = '';
   for (const g of Object.keys(ICONS)) {
     const list = groups[g]; if (!list) continue;

@@ -719,6 +719,13 @@ fn cmd_serve(archive_path: &PathBuf, port: u16, textures: &[PathBuf], dedup: Opt
                     Err(e) => (500, "text/plain", format!("{e:#}").into_bytes()),
                 }
             }
+            path if path.starts_with("/api/search") => {
+                // ponytail: top-level entries only; expand archives in the UI first. No %-decoding.
+                let q = path.split('?').nth(1).and_then(|qs| qs.strip_prefix("q=")).unwrap_or("").to_lowercase();
+                let hits: Vec<&serde_json::Value> = entry_list.iter()
+                    .filter(|e| e["name"].as_str().is_some_and(|n| n.to_lowercase().contains(&q))).take(200).collect();
+                (200, "application/json", serde_json::to_string(&hits).unwrap().into_bytes())
+            }
             "/api/version" => (200, "application/json", serde_json::json!({"version": env!("CARGO_PKG_VERSION")}).to_string().into_bytes()),
             path if path.starts_with("/api/entry/") => {
                 let rest = path.strip_prefix("/api/entry/").unwrap();
@@ -772,6 +779,21 @@ fn cmd_serve(archive_path: &PathBuf, port: u16, textures: &[PathBuf], dedup: Opt
                             }) {
                                 Ok(opus) => (200, "audio/ogg", opus),
                                 Err(e) => (500, "text/plain", format!("{e:#}").into_bytes()),
+                            }
+                        }
+                        "texture.png" => {
+                            let data = blocks.concat();
+                            if !data.starts_with(b"RDS5") {
+                                (404, "text/plain", b"not a texture".to_vec())
+                            } else {
+                                match (|| -> Result<Vec<u8>> {
+                                    let s = texture::Store::from_bytes(data)?;
+                                    let tex = s.textures()?.into_iter().next().context("no textures")?;
+                                    texture::material_png(&s, &tex)
+                                })() {
+                                    Ok(png) => (200, "image/png", png),
+                                    Err(e) => (500, "text/plain", format!("{e:#}").into_bytes()),
+                                }
                             }
                         }
                         "info" => {
