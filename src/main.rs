@@ -657,16 +657,11 @@ fn cmd_serve(archive_path: &PathBuf, port: u16, textures: &[PathBuf], dedup: Opt
         let name_str = e.name_hash.and_then(|h| dict.name(h)).map(str::to_string)
             .unwrap_or_else(|| format!("{:#010x}", e.name_hash.unwrap_or(0)));
         let kind = match ext {
-            "awc" | "audio" => "audio",
+            "awc" => "audio",
             "bk2" => "video",
-            "dr" | "dd" | "ft" => "model",
-            "psin" | "ymt" | "meta" => "data",
-            _ => {
-                let head = a.head(e, 4);
-                if head.starts_with(b"ADAT") { "audio" }
-                else if head.len() >= 4 && head[0] == b'K' && head[1] == b'B' && head[2] == b'2' { "video" }
-                else { ext }
-            }
+            "ydr" | "bin" => "model", // 0DRP paged resources and plain drawables/fragments
+            "psin" | "rbf" | "xml" | "gfx" | "sgd5" | "rds5" | "objg" => "data",
+            _ => ext,
         };
         entry_list.push(serde_json::json!({
             "index": path, "name": format!("{name_str}.{ext}"), "size": e.size, "kind": kind
