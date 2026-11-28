@@ -208,6 +208,14 @@ pub fn dictionary(sys: &[u8]) -> Option<Vec<usize>> {
     }).collect()
 }
 
+/// If `sys` is a fragment resource, return the system offset of the embedded drawable.
+/// A fragment wraps a drawable at the pointer stored at +0x18.
+pub fn fragment_offset(sys: &[u8]) -> Option<usize> {
+    let p = u64_at(sys, 0x18).filter(|&p| system_ptr(p))?;
+    let at = (p - VIRTUAL_BASE) as usize;
+    header_at(sys, at, false).then_some(at)
+}
+
 /// System and graphics page counts from the page map that +0x08 points to.
 pub fn page_counts(sys: &[u8]) -> Option<(u8, u8)> {
     let at = u64_at(sys, 8).filter(|&p| system_ptr(p))? - VIRTUAL_BASE;
@@ -218,10 +226,11 @@ pub fn page_counts(sys: &[u8]) -> Option<(u8, u8)> {
 /// The embedded names (header +0xA8) of a drawable, or of each drawable of a drawable
 /// dictionary, from its entry content; empty for anything else.
 pub fn labels(sys: &[u8]) -> Vec<String> {
-    let members = match dictionary(sys) {
-        Some(m) => m,
-        None if looks_like(sys) => vec![0],
-        None => return Vec::new(),
+    let members = match (dictionary(sys), fragment_offset(sys)) {
+        (Some(m), _) => m,
+        (_, _) if looks_like(sys) => vec![0],
+        (_, Some(at)) => vec![at],
+        _ => return Vec::new(),
     };
     let r = Res { sys, gfx: &[] };
     members.iter().filter_map(|&at| r.name(at + 168).ok()).collect()
@@ -235,22 +244,28 @@ pub fn parse_blocks(blocks: &[Vec<u8>], lod: usize) -> Result<Drawable> {
     let first = blocks.first().context("empty entry")?;
     // The page map or dictionary table can sit past the first block.
     let all = blocks.concat();
-    if !looks_like(first) && dictionary(&all).is_none() {
+    let fragment_drawable = if !looks_like(first) && dictionary(&all).is_none() {
+        fragment_offset(&all)
+    } else {
+        None
+    };
+    if !looks_like(first) && dictionary(&all).is_none() && fragment_drawable.is_none() {
         let what = match (first.get(0x10..0x14) == Some(b"0DRP"), page_counts(&all)) {
             (true, _) => format!(" (0DRP v{:#x} metadata resource)", first.get(0x14).copied().unwrap_or(0)),
             (false, Some((s, 0))) => format!(" (paged resource with {s} system and no graphics pages)"),
             _ => String::new(),
         };
-        bail!("not a drawable or drawable dictionary{what}; fragments are not supported yet");
+        bail!("not a drawable, dictionary or fragment{what}");
     }
     ensure!(blocks.len() >= 2, "drawable entry is a single block, so its system/graphics split is unknown");
     let declared = page_counts(&all).map(|(s, _)| s as usize).filter(|n| (1..blocks.len()).contains(n));
     let mut first_error = None;
     for split in declared.into_iter().chain((1..blocks.len()).filter(|&s| Some(s) != declared)) {
         let (sys, gfx) = (blocks[..split].concat(), blocks[split..].concat());
-        let result = match dictionary(&sys) {
-            Some(members) => parse_dictionary(&sys, &gfx, &members, lod),
-            None => parse(&sys, &gfx, lod),
+        let result = match (dictionary(&sys), fragment_drawable.or_else(|| fragment_offset(&sys))) {
+            (Some(members), _) => parse_dictionary(&sys, &gfx, &members, lod),
+            (None, Some(at)) => parse_at(&sys, &gfx, at, lod),
+            _ => parse(&sys, &gfx, lod),
         };
         match result {
             Ok(d) => return Ok(d),
