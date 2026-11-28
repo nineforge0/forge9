@@ -307,9 +307,19 @@ fn bc16_to_rgba(blocks: &[u8], dxgi: u32, bw: usize, w: usize, h: usize) -> Vec<
         match dxgi {
             82..=84 => {
                 let mut rg = [0u8; 32];
-                bcdec_rs::bc5(b, &mut rg, 8, false);
+                bcdec_rs::bc5(b, &mut rg, 8, dxgi == 84);
                 for p in 0..16 {
-                    px[4 * p..4 * p + 4].copy_from_slice(&[rg[2 * p], rg[2 * p + 1], 0, 255]);
+                    if dxgi == 84 {
+                        // SNORM: bcdec outputs signed bytes as u8; remap to unorm8 for rebuild_z
+                        for ch in 0..2 {
+                            let s = rg[2 * p + ch] as i8 as f32;
+                            px[4 * p + ch] = (s / 127.0 * 127.5 + 127.5).round() as u8;
+                        }
+                        px[4 * p + 2] = 0;
+                        px[4 * p + 3] = 255;
+                    } else {
+                        px[4 * p..4 * p + 4].copy_from_slice(&[rg[2 * p], rg[2 * p + 1], 0, 255]);
+                    }
                 }
             }
             76..=78 => bcdec_rs::bc3(b, &mut px, 16),
