@@ -178,6 +178,15 @@ enum Command {
         /// Entry index; `5/3` descends into nested RPF9s
         index: String,
     },
+    /// Export audio streams from an AWC entry as playable .opus files
+    AudioExport {
+        archive: PathBuf,
+        /// Entry index; `5/3` descends into nested RPF9s
+        index: String,
+        /// Output directory (default: current directory)
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
     /// List shader records in an SGD5 entry
     Shaders {
         archive: PathBuf,
@@ -537,6 +546,28 @@ fn main() -> Result<()> {
             Ok(())
         }
         Command::Awc { archive, index } => cmd_awc(&load_entry(&archive, &crypto, &index)?),
+        Command::AudioExport { archive, index, output } => {
+            let data = load_entry(&archive, &crypto, &index)?;
+            let awc = formats::awc::parse(&data)?;
+            let out_dir = output.unwrap_or_else(|| PathBuf::from("."));
+            std::fs::create_dir_all(&out_dir)?;
+            let mut exported = 0;
+            for (si, s) in awc.streams.iter().enumerate() {
+                let Some(fmt) = &s.format else { continue };
+                if fmt.codec != 0x0B { continue; }
+                match formats::awc::export_stream(&data, s) {
+                    Ok(opus) => {
+                        let path = out_dir.join(format!("stream_{si}_{:07x}.opus", s.id));
+                        std::fs::write(&path, &opus)?;
+                        println!("  {} ({} bytes, {} ch, {} samples)", path.display(), opus.len(), fmt.channels, fmt.samples);
+                        exported += 1;
+                    }
+                    Err(e) => eprintln!("  stream {si} (id {:07x}): {e:#}", s.id),
+                }
+            }
+            println!("{exported} Opus stream(s) exported");
+            Ok(())
+        }
         Command::Shaders { archive, index, summary } => cmd_shaders(&load_entry(&archive, &crypto, &index)?, summary),
         Command::Pipelines { archive, index, mesh } => cmd_pipelines(&load_entry(&archive, &crypto, &index)?, mesh),
         Command::Fssm { archive, index, shader, roots, json } => cmd_fssm(&load_entry(&archive, &crypto, &index)?, shader, roots, json),
