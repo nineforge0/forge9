@@ -65,7 +65,13 @@ button { cursor:pointer; }
 #ov.on { display:grid; }
 #ov pre { font:12px/1.5 var(--mono); color:var(--text); max-width:100%; white-space:pre-wrap; word-break:break-all; }
 #ov img { max-width:100%; max-height:100%; image-rendering:pixelated; }
-#empty { position:absolute; inset:0; display:grid; place-items:center; color:var(--muted); pointer-events:none; text-align:center; }
+#empty { position:absolute; inset:0; display:grid; place-items:center; color:var(--text); pointer-events:none; text-align:center; font-size:20px; line-height:1.6; padding:20px; }
+#empty small { color:var(--muted); font-size:13px; }
+#big { position:absolute; inset:0; display:none; place-items:center; text-align:center; z-index:4; pointer-events:none; font-size:28px; font-weight:600; color:var(--text); background:rgba(13,17,23,.6); }
+#big.on { display:grid; } #big.bad { color:var(--hl); } #big small { display:block; font-size:14px; font-weight:400; color:var(--muted); margin-top:6px; }
+.row .dt { flex:none; width:8px; height:8px; border-radius:50%; background:#6e7681; }
+.row .dt.L { background:#3fb950; } .row .dt.M { background:#d29922; }
+.row .ix { color:var(--muted); font:10px var(--mono); }
 #toasts { position:absolute; right:12px; top:12px; display:flex; flex-direction:column; gap:6px; z-index:9; pointer-events:none; }
 .toast { background:#2d1517; border:1px solid var(--hl); border-radius:6px; padding:8px 12px; max-width:360px; animation:fade .2s; }
 @keyframes fade { from { opacity:0; transform:translateY(-6px); } }
@@ -129,7 +135,8 @@ body.noright #right { display:none; }
     <div id="load"></div>
     <div id="info" hidden></div>
     <div id="ov"></div>
-    <div id="empty">Select a model to preview<br><small>Double-click to re-center the camera</small></div>
+    <div id="empty"><div>Click any entry to preview it in 3D.<br>Expand an archive (📁) first to see models inside.<br><small>Green dot = large entry (most likely a model) · drag to orbit · double-click to re-center</small></div></div>
+    <div id="big"></div>
     <div id="toasts"></div>
   </div>
 </main>
@@ -169,23 +176,16 @@ const ICON = {
   audio: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
   data: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6"/>',
 };
-const CHIPS = {
-  All: null,
-  Vehicles: /car|veh|truck|bike|heli|plane|boat|auto|taxi|bus/i,
-  Weapons: /weap|gun|pistol|rifle|smg|shotgun|knife|^w_/i,
-  Characters: /ped|player|char|npc|head|hair|^cs_|^a_[mf]_/i,
-  Buildings: /bldg|build|house|apt|shop|tower|wall/i,
-  Props: /prop|^pr_|furn|crate|barrel|chair|table/i,
-  Audio: e => e.kind === 'audio' || /awc|audio|sfx|snd|sound/i.test(e.name),
-};
+const MB = 1048576, KB100 = 102400;
+const CHIPS = { All: null, 'Large >1MB': e => e.size > MB, 'Medium 100KB-1MB': e => e.size >= KB100 && e.size <= MB, 'Small <100KB': e => e.size < KB100 };
+const sizeCls = n => n > MB ? 'L' : n >= KB100 ? 'M' : 'S';
 const kindOf = e => e.expandable || e.kind === 'archive' ? 'archive' : e.kind === 'model' ? 'model' : e.kind === 'audio' ? 'audio' : 'data';
 const key = e => String(e.index);
 
 let top = [], children = new Map(), expanded = new Set(), results = null, chip = 'All', q = '', rows = [], sel = null, searchTok = 0;
 
 function matchChip(e) {
-  const f = CHIPS[chip]; if (!f) return true;
-  return typeof f === 'function' ? f(e) : f.test(e.name);
+  const f = CHIPS[chip]; return !f || (kindOf(e) !== 'archive' && f(e));
 }
 const bySize = (a, b) => b.size - a.size;
 function buildRows() {
@@ -211,12 +211,12 @@ let lastRange = '';
 function paint(force) {
   const l = $('list'), a = Math.max(0, Math.floor(l.scrollTop / ROW) - 5), b = Math.min(rows.length, Math.ceil((l.scrollTop + l.clientHeight) / ROW) + 5);
   const sig = `${a}-${b}`; if (!force && sig === lastRange) return; lastRange = sig;
-  if (!rows.length) return $('spacer').innerHTML = '<div class="msg">No matching entries</div>';
+  if (!rows.length) return $('spacer').innerHTML = `<div class="msg">No matching entries${chip !== 'All' ? '<br>Expand more archives (set filter to All, click a 📁 row)' : ''}</div>`;
   let h = '';
   for (let i = a; i < b; i++) {
     const { e, d } = rows[i], k = kindOf(e);
     h += `<div class="row ${k === 'archive' ? 'arch' : ''}${key(e) === sel ? ' sel' : ''}" data-i="${i}" style="top:${i * ROW}px;padding-left:${8 + d * 14}px" title="${esc(e.name)}">
-      <svg viewBox="0 0 24 24">${ICON[k]}</svg><span class="nm">${esc(e.name)}</span>
+      ${k === 'archive' ? '' : `<i class="dt ${sizeCls(e.size)}"></i>`}<svg viewBox="0 0 24 24">${ICON[k]}</svg><span class="nm">${esc(e.name)}</span><span class="ix">${esc(e.index)}</span>
       ${k === 'archive' ? `<span class="ct">${expanded.has(key(e)) ? children.get(key(e)).length : '+'}</span>` : ''}<span class="sz">${fmtSize(e.size)}</span></div>`;
   }
   $('spacer').innerHTML = h;
@@ -320,7 +320,9 @@ function setWire() { eachMat(m => m.wireframe = wire); $('wire').classList.toggl
 
 /* ---------- loading ---------- */
 let loadCtl, loadTok = 0, entry = null;
+function big(html, bad) { $('big').innerHTML = html; $('big').className = html ? 'on' + (bad ? ' bad' : '') : ''; }
 function setBusy(on, pct) {
+  if (on && pct != null && $('big').classList.contains('on') && !$('big').classList.contains('bad')) big(`Loading ${entry ? esc(entry.kind === 'audio' ? 'audio' : 'model') : ''}... ${pct}%`);
   const b = $('load'); b.classList.toggle('ind', on && pct == null);
   b.style.width = !on ? '0' : pct == null ? '' : pct + '%';
 }
@@ -347,7 +349,7 @@ async function open(e) {
   loadCtl?.abort(); loadCtl = new AbortController(); const tok = ++loadTok, t0 = performance.now(), sig = loadCtl.signal;
   entry = e; showProps(e); $('title').textContent = e.index + '  ' + e.name;
   $('stsel').textContent = `${e.name}  ${fmtSize(e.size)}  [${e.kind}]`; $('sttime').textContent = '';
-  $('ov').classList.remove('on'); setBusy(true);
+  $('ov').classList.remove('on'); $('empty').hidden = true; big(kindOf(e) === 'audio' ? 'Loading audio...' : 'Loading model...'); setBusy(true);
   try {
     if (kindOf(e) === 'audio') {
       const url = URL.createObjectURL(new Blob([await fetchBuf(`/api/entry/${e.index}/audio.opus`, sig)], { type: 'audio/ogg' }));
@@ -358,28 +360,31 @@ async function open(e) {
       try { await loadModel(e, await fetchBuf(`/api/entry/${e.index}/model.glb`, sig), tok); }
       catch (err) {
         if (err.name === 'AbortError' || tok !== loadTok) return;
-        if (e.kind === 'model') toast(`Model failed: ${err.message}`);
-        $('info').hidden = true; $('mats').innerHTML = '<div class="kv"><span>-</span></div>';
+        $('info').hidden = true; if (current) current.visible = false; glb = null; $('mats').innerHTML = '<div class="kv"><span>-</span></div>';
         try {
           const url = URL.createObjectURL(new Blob([await fetchBuf(`/api/entry/${e.index}/texture.png`, sig)], { type: 'image/png' }));
           if (tok !== loadTok) return URL.revokeObjectURL(url);
-          showOverlay(`<img src="${url}" alt="">`);
+          big(''); showOverlay(`<img src="${url}" alt="">`);
         } catch (err2) {
           if (err2.name === 'AbortError' || tok !== loadTok) return;
           const info = await api(`/api/entry/${e.index}/info`, 'json', sig);
           if (tok !== loadTok) return;
-          showOverlay(`<pre>${esc(JSON.stringify(info, null, 2))}</pre>`);
+          big(''); showOverlay(`<div style="text-align:center"><div style="font-size:28px;font-weight:600;color:var(--hl)">Not a 3D model</div>
+            <div style="color:var(--muted);margin:6px 0 16px">${esc(err.message)}. Try a green-dot entry.</div><pre style="text-align:left">${esc(JSON.stringify(info, null, 2))}</pre></div>`);
         }
       }
     }
     if (tok === loadTok) $('sttime').textContent = `loaded in ${Math.round(performance.now() - t0)} ms`;
-  } catch (err) { if (err.name !== 'AbortError') toast(`Failed to load ${e.name}: ${err.message}`); }
+    if (tok === loadTok && $('big').className === 'on') big('');
+  } catch (err) { if (err.name !== 'AbortError' && tok === loadTok) big(`Not a 3D model<small>${esc(err.message)}</small>`, true); }
   finally { if (tok === loadTok) { setBusy(true, 100); setTimeout(() => tok === loadTok && setBusy(false), 200); } }
 }
 
 function loadModel(e, buf, tok) {
   return new Promise((res, rej) => new GLTFLoader().parse(buf, '', gltf => {
     if (tok !== loadTok) return res();
+    const box = new THREE.Box3().setFromObject(gltf.scene);
+    if (box.isEmpty()) { dispose(gltf.scene); return rej(new Error('no geometry')); }
     if (current) { scene.remove(current); dispose(current); }
     current = gltf.scene; glb = new Blob([buf], { type: 'model/gltf-binary' }); scene.add(current);
     let verts = 0, tris = 0; const mats = new Set();
@@ -388,10 +393,10 @@ function loadModel(e, buf, tok) {
       const p = n.geometry.attributes.position; verts += p?.count ?? 0; tris += (n.geometry.index?.count ?? p?.count ?? 0) / 3;
       [].concat(n.material).forEach(m => mats.add(m));
     });
-    const box = new THREE.Box3().setFromObject(current), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+    const size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
     current.position.sub(new THREE.Vector3(c.x, box.min.y, c.z));
     radius = Math.max(size.x, size.y, size.z) / 2 || 1; makeGrid(Math.ceil(radius * 6)); frame(); setWire();
-    $('empty').hidden = true; $('info').hidden = false;
+    big(''); controls.autoRotate = true; $('rot').classList.add('on'); $('info').hidden = false;
     $('info').innerHTML = kv({ Vertices: verts.toLocaleString(), Triangles: Math.round(tris).toLocaleString(), Materials: mats.size,
       Bounds: [size.x, size.y, size.z].map(v => v.toFixed(2)).join(' x ') });
     showProps(e, { Vertices: verts.toLocaleString(), Triangles: Math.round(tris).toLocaleString() }); showMaterials([...mats]);
@@ -442,7 +447,11 @@ async function ping() {
 ping(); setInterval(ping, 10000);
 (async () => {
   setBusy(true);
-  try { top = await api('/api/entries'); buildRows(); $('stsel').textContent = `${top.length.toLocaleString()} top-level entries`; }
+  try {
+    top = await api('/api/entries'); buildRows(); $('stsel').textContent = `${top.length.toLocaleString()} top-level entries`;
+    const arch = [...top].filter(e => kindOf(e) === 'archive').sort(bySize).slice(0, 5);
+    for (const [i, a] of arch.entries()) { $('count').textContent = `Loading... expanding archive ${i + 1}/${arch.length}`; await toggleArchive(a); }
+  }
   catch (err) { toast('Could not load entries: ' + err.message); $('count').textContent = 'Server unreachable'; }
   finally { setBusy(false); }
 })();
