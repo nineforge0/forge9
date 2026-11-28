@@ -649,25 +649,29 @@ fn cmd_serve(archive_path: &PathBuf, port: u16, textures: &[PathBuf], dedup: Opt
         found
     };
 
-    let mut entry_list = Vec::new();
-    eprintln!("indexing archive entries (recursing into nested RPF9s)...");
-    walk(&archive, "", crypto, &mut |path, a, e, nested| {
-        if nested { return; }
-        let ext = a.sniff(e);
-        let name_str = e.name_hash.and_then(|h| dict.name(h)).map(str::to_string)
-            .unwrap_or_else(|| format!("{:#010x}", e.name_hash.unwrap_or(0)));
-        let kind = match ext {
+    fn classify(ext: &str) -> &str {
+        match ext {
             "awc" => "audio",
             "bk2" => "video",
-            "ydr" | "bin" => "model", // 0DRP paged resources and plain drawables/fragments
+            "ydr" | "bin" => "model",
+            "rpf" => "archive",
             "psin" | "rbf" | "xml" | "gfx" | "sgd5" | "rds5" | "objg" => "data",
             _ => ext,
-        };
-        entry_list.push(serde_json::json!({
-            "index": path, "name": format!("{name_str}.{ext}"), "size": e.size, "kind": kind
-        }));
-    })?;
-    eprintln!("{} entries indexed", entry_list.len());
+        }
+    }
+    fn list_entries(archive: &rpf9::reader::Archive, dict: &rpf9::hashes::Dict) -> Vec<serde_json::Value> {
+        archive.entries().iter().map(|e| {
+            let ext = archive.sniff(e);
+            let name = e.name_hash.and_then(|h| dict.name(h)).map(str::to_string)
+                .unwrap_or_else(|| format!("{:#010x}", e.name_hash.unwrap_or(0)));
+            serde_json::json!({
+                "index": e.index, "name": format!("{name}.{ext}"), "size": e.size,
+                "kind": classify(ext), "expandable": ext == "rpf"
+            })
+        }).collect()
+    }
+    let entry_list = list_entries(&archive, dict);
+    eprintln!("{} top-level entries indexed", entry_list.len());
     let entry_json = serde_json::to_string(&entry_list)?;
 
     let viewer_html = include_str!("../viewer/index.html");
@@ -682,6 +686,30 @@ fn cmd_serve(archive_path: &PathBuf, port: u16, textures: &[PathBuf], dedup: Opt
         let (status, content_type, body): (u16, &str, Vec<u8>) = match url.as_str() {
             "/" => (200, "text/html; charset=utf-8", viewer_html.as_bytes().to_vec()),
             "/api/entries" => (200, "application/json", entry_json.as_bytes().to_vec()),
+            path if path.starts_with("/api/entries/") => {
+                let parent = path.strip_prefix("/api/entries/").unwrap();
+                match entry_blocks(&raw, crypto, parent) {
+                    Ok(blocks) => {
+                        let nested_data = blocks.concat();
+                        match rpf9::reader::Archive::open(&nested_data, crypto) {
+                            Ok(nested) => {
+                                let children: Vec<serde_json::Value> = nested.entries().iter().map(|e| {
+                                    let ext = nested.sniff(e);
+                                    let name = e.name_hash.and_then(|h| dict.name(h)).map(str::to_string)
+                                        .unwrap_or_else(|| format!("{:#010x}", e.name_hash.unwrap_or(0)));
+                                    serde_json::json!({
+                                        "index": format!("{parent}/{}", e.index), "name": format!("{name}.{ext}"),
+                                        "size": e.size, "kind": classify(ext), "expandable": ext == "rpf"
+                                    })
+                                }).collect();
+                                (200, "application/json", serde_json::to_string(&children).unwrap().into_bytes())
+                            }
+                            Err(e) => (500, "text/plain", format!("not an archive: {e:#}").into_bytes()),
+                        }
+                    }
+                    Err(e) => (500, "text/plain", format!("{e:#}").into_bytes()),
+                }
+            }
             "/api/version" => (200, "application/json", serde_json::json!({"version": env!("CARGO_PKG_VERSION")}).to_string().into_bytes()),
             path if path.starts_with("/api/entry/") => {
                 let rest = path.strip_prefix("/api/entry/").unwrap();

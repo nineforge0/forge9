@@ -180,6 +180,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 const $ = id => document.getElementById(id);
 const ICONS = {
+  Archives: '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>',
   Models: '<path d="M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5M12 12v10"/>',
   Textures: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>',
   Audio: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
@@ -188,11 +189,14 @@ const ICONS = {
 };
 // Server `kind` values are not specified; map loosely, fall back to file extension.
 function group(e) {
-  const s = (e.kind + ' ' + e.name).toLowerCase();
-  if (/model|mesh|drawable|fragment|\.(ydr|yft|ydd|glb)\b/.test(s)) return 'Models';
-  if (/textur|image|\.(ytd|dds|png)\b/.test(s)) return 'Textures';
-  if (/audio|sound|opus|awc|\.(wav|ogg|opus)\b/.test(s)) return 'Audio';
-  if (/psin|data|json|meta|\.(xml|ymt|ymap|ytyp|ymf|rel|dat|json)\b/.test(s)) return 'Data';
+  if (e.expandable || e.kind === 'archive') return 'Archives';
+  const k = e.kind;
+  if (k === 'model') return 'Models';
+  if (k === 'audio') return 'Audio';
+  if (k === 'video' || k === 'data' || k === 'psin' || k === 'rbf' || k === 'xml' || k === 'sgd5' || k === 'rds5' || k === 'objg') return 'Data';
+  const s = (k + ' ' + e.name).toLowerCase();
+  if (/model|drawable|\.(ydr|yft|ydd|glb)\b/.test(s)) return 'Models';
+  if (/audio|awc|\.(wav|ogg|opus)\b/.test(s)) return 'Audio';
   return 'Other';
 }
 const fmtSize = n => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
@@ -243,9 +247,23 @@ function renderTree() {
   }
   if (!tree.firstChild) tree.innerHTML = '<div class="empty" style="position:static;padding:20px">No matching entries</div>';
 }
-$('tree').onclick = e => {
+$('tree').onclick = async e => {
   const b = e.target.closest('.entry'); if (!b) return;
-  select(entries.find(x => x.index == b.dataset.i));
+  const entry = entries.find(x => String(x.index) === b.dataset.i);
+  if (!entry) return;
+  if (entry.expandable && !entry._expanded) {
+    busy(1);
+    try {
+      const children = await api(`/api/entries/${entry.index}`);
+      entry._expanded = true;
+      entries.push(...children);
+      renderTree();
+      setStatus(`Expanded ${entry.name}: ${children.length} entries`);
+    } catch (err) { showErr(`Failed to expand: ${err.message}`); }
+    finally { busy(-1); }
+    return;
+  }
+  select(entry);
   $('side').classList.remove('open');
 };
 // both search boxes drive one filter
