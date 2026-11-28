@@ -5,112 +5,96 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>forge9 viewer</title>
 <style>
-:root {
-  --bg: #1a1a2e; --sidebar: #16213e; --accent: #0f3460; --hl: #e94560;
-  --text: #dfe3ee; --muted: #8b93a7; --border: #26335a; --panel: #121a30;
-  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --t: .15s ease;
-}
-* { box-sizing: border-box; margin: 0; }
-html, body { height: 100%; }
-body { background: var(--bg); color: var(--text); font: 13px/1.4 var(--sans); display: grid;
-  grid-template: "top top" 44px "side main" 1fr "status status" 24px / 280px 1fr; overflow: hidden; }
-button { font: inherit; color: inherit; cursor: pointer; }
-::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-thumb { background: var(--accent); border-radius: 5px; }
-::-webkit-scrollbar-thumb:hover { background: var(--hl); }
-
-/* top bar */
-#top { grid-area: top; display: flex; align-items: center; gap: 12px; padding: 0 12px;
-  background: var(--sidebar); border-bottom: 1px solid var(--border); }
-#menu { display: none; background: none; border: 0; font-size: 20px; }
-.brand { font-weight: 700; letter-spacing: .5px; } .brand b { color: var(--hl); }
-#archive { color: var(--muted); font-family: var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.badge { background: var(--accent); border-radius: 10px; padding: 1px 8px; font: 11px var(--mono); white-space: nowrap; }
-.badge.ver { background: var(--hl); color: #fff; }
-.search { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: var(--text);
-  padding: 6px 10px; font: inherit; outline: none; transition: border-color var(--t); }
-.search:focus { border-color: var(--hl); }
-#top .search { margin-left: auto; width: 260px; }
+:root { --bg:#0d1117; --side:#161b22; --acc:#58a6ff; --hl:#f78166; --text:#c9d1d9; --muted:#8b949e; --bd:#30363d; --hover:#1f2630;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; --t:.15s ease; }
+* { box-sizing:border-box; margin:0; }
+html,body { height:100%; }
+body { background:var(--bg); color:var(--text); font:13px/1.4 var(--sans); overflow:hidden; display:grid;
+  grid-template:"side main right" 1fr "status status status" 24px / 300px 1fr 250px; }
+body.noright { grid-template-columns:300px 1fr 0; }
+button,input { font:inherit; color:inherit; }
+button { cursor:pointer; }
+::-webkit-scrollbar { width:10px; height:10px; }
+::-webkit-scrollbar-track { background:transparent; }
+::-webkit-scrollbar-thumb { background:var(--bd); border-radius:5px; border:2px solid transparent; background-clip:content-box; }
+::-webkit-scrollbar-thumb:hover { background:var(--muted); background-clip:content-box; }
+* { scrollbar-color:var(--bd) transparent; scrollbar-width:thin; }
 
 /* sidebar */
-#side { grid-area: side; background: var(--sidebar); border-right: 1px solid var(--border);
-  display: flex; flex-direction: column; min-height: 0; transition: transform .2s; }
-#side .search { margin: 8px; }
-#tree { overflow: auto; flex: 1; padding-bottom: 8px; }
-.group > summary { list-style: none; cursor: pointer; padding: 5px 10px; color: var(--muted);
-  text-transform: uppercase; font-size: 11px; letter-spacing: .8px; user-select: none; position: sticky; top: 0; background: var(--sidebar); }
-.group > summary::-webkit-details-marker { display: none; }
-.group > summary::before { content: "▸ "; } .group[open] > summary::before { content: "▾ "; }
-.group .n { float: right; font-family: var(--mono); }
-.entry { display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 10px 4px 18px;
-  background: none; border: 0; border-left: 2px solid transparent; text-align: left; transition: background var(--t); }
-.entry:hover { background: var(--accent); }
-.entry.sel { background: var(--accent); border-left-color: var(--hl); }
-.entry svg { flex: none; width: 14px; height: 14px; stroke: var(--muted); fill: none; stroke-width: 2; }
-.entry.sel svg { stroke: var(--hl); }
-.entry .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 12px; }
-.entry .sz { color: var(--muted); font: 11px var(--mono); }
+#side { grid-area:side; background:var(--side); border-right:1px solid var(--bd); display:flex; flex-direction:column; min-height:0; transition:transform .2s; }
+.brand { padding:10px 12px 0; font-weight:700; letter-spacing:.5px; display:flex; align-items:center; gap:8px; }
+.brand b { color:var(--hl); } .brand small { margin-left:auto; color:var(--muted); font:11px var(--mono); }
+#q { margin:10px 12px 6px; background:var(--bg); border:1px solid var(--bd); border-radius:6px; padding:7px 10px; outline:none; transition:border-color var(--t); }
+#q:focus { border-color:var(--acc); }
+#chips { display:flex; flex-wrap:wrap; gap:6px; padding:4px 12px 8px; }
+.chip { background:var(--bg); border:1px solid var(--bd); border-radius:12px; padding:2px 10px; font-size:12px; color:var(--muted); transition:all var(--t); }
+.chip:hover { color:var(--text); border-color:var(--muted); }
+.chip.on { color:var(--bg); background:var(--acc); border-color:var(--acc); }
+#count { padding:4px 12px; color:var(--muted); font:11px var(--mono); border-top:1px solid var(--bd); border-bottom:1px solid var(--bd); }
+#list { flex:1; overflow:auto; position:relative; outline:none; }
+#spacer { position:relative; }
+.row { position:absolute; left:0; right:0; height:26px; display:flex; align-items:center; gap:7px; padding-right:10px;
+  border-left:3px solid transparent; cursor:pointer; transition:background var(--t); }
+.row:hover { background:var(--hover); }
+.row.sel { background:#1c2a3d; border-left-color:var(--acc); }
+.row svg { flex:none; width:14px; height:14px; stroke:var(--muted); fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.row.sel svg { stroke:var(--acc); }
+.row .nm { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:12px var(--mono); }
+.row .sz { color:var(--muted); font:11px var(--mono); }
+.row .ct { color:var(--acc); font:11px var(--mono); }
+.row.arch .nm { color:var(--text); font-weight:600; }
+.msg { padding:20px; color:var(--muted); text-align:center; }
 
 /* main */
-#main { grid-area: main; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-#tabs { display: flex; background: var(--sidebar); border-bottom: 1px solid var(--border); }
-#tabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 16px; color: var(--muted); transition: all var(--t); }
-#tabs button:hover { color: var(--text); background: var(--accent); }
-#tabs button.on { color: var(--text); border-bottom-color: var(--hl); }
-#stage { position: relative; flex: 1; min-height: 0; }
-.pane { position: absolute; inset: 0; display: none; }
-.pane.on { display: block; }
-#gl { width: 100%; height: 100%; display: block; }
-.info { position: absolute; top: 10px; left: 10px; background: rgba(18,26,48,.85); border: 1px solid var(--border);
-  border-radius: 6px; padding: 8px 12px; font: 12px var(--mono); backdrop-filter: blur(4px); pointer-events: none; }
-.info div { display: flex; justify-content: space-between; gap: 16px; } .info span { color: var(--muted); }
-.empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); pointer-events: none; text-align: center; }
+#main { grid-area:main; display:flex; flex-direction:column; min-width:0; min-height:0; }
+#bar { display:flex; align-items:center; gap:6px; padding:6px 10px; background:var(--side); border-bottom:1px solid var(--bd); }
+#bar .title { flex:1; font:12px var(--mono); color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.tb { background:var(--bg); border:1px solid var(--bd); border-radius:6px; padding:4px 10px; transition:all var(--t); }
+.tb:hover { border-color:var(--acc); color:var(--acc); }
+.tb.on { border-color:var(--hl); color:var(--hl); }
+#menu { display:none; }
+#stage { position:relative; flex:1; min-height:0; background:var(--bg); }
+#gl { width:100%; height:100%; display:block; }
+#load { position:absolute; top:0; left:0; height:3px; width:0; background:var(--acc); z-index:5; transition:width .15s; box-shadow:0 0 8px var(--acc); }
+#load.ind { width:30%; animation:ind 1s ease-in-out infinite alternate; }
+@keyframes ind { from { margin-left:0; } to { margin-left:70%; } }
+#info { position:absolute; left:10px; bottom:10px; background:rgba(22,27,34,.88); border:1px solid var(--bd); border-radius:6px; padding:8px 12px;
+  font:12px var(--mono); backdrop-filter:blur(4px); pointer-events:none; }
+#info div, .kv div { display:flex; justify-content:space-between; gap:16px; } #info span, .kv span { color:var(--muted); }
+#ov { position:absolute; inset:0; display:none; place-items:center; background:rgba(13,17,23,.92); z-index:3; padding:20px; overflow:auto; }
+#ov.on { display:grid; }
+#ov pre { font:12px/1.5 var(--mono); color:var(--text); max-width:100%; white-space:pre-wrap; word-break:break-all; }
+#ov img { max-width:100%; max-height:100%; image-rendering:pixelated; }
+#empty { position:absolute; inset:0; display:grid; place-items:center; color:var(--muted); pointer-events:none; text-align:center; }
+#toasts { position:absolute; right:12px; top:12px; display:flex; flex-direction:column; gap:6px; z-index:9; pointer-events:none; }
+.toast { background:#2d1517; border:1px solid var(--hl); border-radius:6px; padding:8px 12px; max-width:360px; animation:fade .2s; }
+@keyframes fade { from { opacity:0; transform:translateY(-6px); } }
 
-/* texture */
-#texv { overflow: hidden; cursor: grab; background:
-  repeating-conic-gradient(#20233a 0 25%, #1a1d31 0 50%) 0 0 / 20px 20px; }
-#texv.drag { cursor: grabbing; }
-#texv img { position: absolute; left: 0; top: 0; transform-origin: 0 0; image-rendering: pixelated; user-select: none; -webkit-user-drag: none; }
-#texinfo { pointer-events: none; }
+/* right */
+#right { grid-area:right; background:var(--side); border-left:1px solid var(--bd); overflow:auto; min-width:0; }
+body.noright #right { display:none; }
+#right h4 { padding:8px 12px; color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.8px; border-bottom:1px solid var(--bd); background:var(--bg); }
+.kv { padding:8px 12px; font:12px var(--mono); display:flex; flex-direction:column; gap:4px; }
+.kv b { font-weight:400; word-break:break-all; text-align:right; }
+.mat { padding:8px 12px; border-bottom:1px solid var(--bd); font:12px var(--mono); }
+.mat .n { color:var(--acc); word-break:break-all; } .mat .h { color:var(--muted); font-size:11px; }
+.thumbs { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+.thumbs canvas { width:64px; height:64px; border:1px solid var(--bd); border-radius:4px; display:block;
+  background:repeating-conic-gradient(#222 0 25%,#2c2c2c 0 50%) 0 0/10px 10px; }
+.thumbs figcaption { font-size:10px; color:var(--muted); text-align:center; }
+#status { grid-area:status; background:var(--side); border-top:1px solid var(--bd); padding:0 12px; font:11px/24px var(--mono); color:var(--muted);
+  display:flex; gap:16px; white-space:nowrap; overflow:hidden; }
+#status #stsel { flex:1; overflow:hidden; text-overflow:ellipsis; color:var(--text); }
+#dot { display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--muted); margin-right:6px; }
+#dot.ok { background:#3fb950; } #dot.bad { background:#f85149; }
 
-/* audio */
-#audv { display: flex; flex-direction: column; justify-content: center; gap: 14px; padding: 24px; }
-#wave { width: 100%; height: 160px; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; }
-.ctl { display: flex; align-items: center; gap: 12px; }
-#play { width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--hl); color: #fff; font-size: 16px; transition: transform var(--t); }
-#play:hover { transform: scale(1.08); }
-#seek { flex: 1; accent-color: var(--hl); }
-.time { font-family: var(--mono); color: var(--muted); min-width: 90px; text-align: right; }
-.meta { font: 12px var(--mono); color: var(--muted); display: flex; gap: 20px; flex-wrap: wrap; }
-.meta b { color: var(--text); font-weight: 400; }
-
-/* data */
-#datav { overflow: auto; padding: 14px 18px; font: 12px/1.6 var(--mono); }
-#datav details { margin-left: 16px; } #datav > details { margin-left: 0; }
-#datav summary { cursor: pointer; } #datav summary:hover { color: var(--hl); }
-.k { color: #7aa2f7; } .s { color: #9ece6a; } .nu { color: #ff9e64; } .b { color: var(--hl); } .l { margin-left: 16px; }
-
-/* overlays */
-#spin { position: absolute; inset: 0; display: none; place-items: center; background: rgba(26,26,46,.6); z-index: 5; }
-#spin.on { display: grid; }
-#spin i { width: 36px; height: 36px; border: 3px solid var(--accent); border-top-color: var(--hl); border-radius: 50%; animation: sp .8s linear infinite; }
-@keyframes sp { to { transform: rotate(360deg); } }
-#err { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); background: #3a1523; border: 1px solid var(--hl);
-  padding: 10px 16px; border-radius: 6px; z-index: 6; display: none; max-width: 80%; }
-#err.on { display: block; }
-#status { grid-area: status; background: var(--accent); padding: 0 12px; font: 11px/24px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cat { background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 2px 10px; font-size: 11px; color: var(--muted); transition: all var(--t); }
-.cat:hover { border-color: var(--hl); color: var(--text); }
-.cat.on { background: var(--hl); border-color: var(--hl); color: #fff; }
-
-@media (max-width: 760px) {
-  body { grid-template: "top" 44px "main" 1fr "status" 24px / 1fr; }
-  #menu { display: block; }
-  #side { position: fixed; top: 44px; bottom: 24px; left: 0; width: 280px; z-index: 10; transform: translateX(-100%); }
-  #side.open { transform: none; box-shadow: 4px 0 20px #0008; }
-  #top .search, #archive { display: none; }
+@media (max-width:760px) {
+  body, body.noright { grid-template:"main" 1fr "status" 24px / 1fr; }
+  #right { display:none; }
+  #menu { display:block; }
+  #side { position:fixed; top:0; bottom:24px; left:0; width:300px; z-index:10; transform:translateX(-100%); }
+  #side.open { transform:none; box-shadow:4px 0 20px #0008; }
+  #rtog { display:none; }
 }
 </style>
 <script type="importmap">
@@ -121,68 +105,41 @@ button { font: inherit; color: inherit; cursor: pointer; }
 </script>
 </head>
 <body>
-<header id="top">
-  <button id="menu" aria-label="Toggle sidebar">☰</button>
-  <span class="brand">forge<b>9</b></span>
-  <span id="archive">no archive</span>
-  <span class="badge" id="count">0 entries</span>
-  <span class="badge ver" id="ver">v?</span>
-  <input class="search" id="q2" type="search" placeholder="Search entries…" aria-label="Search entries">
-</header>
-
 <aside id="side">
-  <input class="search" id="q" type="search" placeholder="Filter entries…" aria-label="Filter entries">
-  <div id="cats" style="display:flex;flex-wrap:wrap;gap:4px;padding:4px 8px">
-    <button class="cat on" data-c="">All</button>
-    <button class="cat" data-c="car|veh|truck|bike|boat">Vehicles</button>
-    <button class="cat" data-c="weap|gun|pistol|rifle|knife">Weapons</button>
-    <button class="cat" data-c="ped|player|head|body|hair">Characters</button>
-    <button class="cat" data-c="prop|sign|bench|lamp|tree|plant">Props</button>
-    <button class="cat" data-c="bldg|build|wall|roof|door|window">Buildings</button>
-  </div>
-  <div id="tree"></div>
+  <div class="brand">forge<b>9</b><small id="ver"></small></div>
+  <input id="q" type="search" placeholder="Search entries..." aria-label="Search entries" autocomplete="off">
+  <div id="chips"></div>
+  <div id="count">Loading...</div>
+  <div id="list" tabindex="0"><div id="spacer"></div></div>
 </aside>
 
 <main id="main">
-  <nav id="tabs">
-    <button data-p="model" class="on">3D Viewer</button>
-    <button data-p="tex">Texture</button>
-    <button data-p="aud">Audio</button>
-    <button data-p="data">Data</button>
-  </nav>
+  <div id="bar">
+    <button class="tb" id="menu" aria-label="Toggle sidebar">Menu</button>
+    <span class="title" id="title">No selection</span>
+    <button class="tb" id="wire" title="Toggle wireframe">Wireframe</button>
+    <button class="tb" id="bgb" title="Toggle background">Background</button>
+    <button class="tb" id="rot" title="Auto-rotate">Rotate</button>
+    <button class="tb" id="dl" title="Download GLB">GLB</button>
+    <button class="tb" id="fs" title="Fullscreen">Fullscreen</button>
+    <button class="tb on" id="rtog" title="Toggle properties panel">Details</button>
+  </div>
   <div id="stage">
-    <section class="pane on" id="model">
-      <canvas id="gl"></canvas>
-      <div class="info" id="modelinfo" hidden></div>
-      <div class="empty" id="modelempty">Select a model to preview</div>
-    </section>
-    <section class="pane" id="tex">
-      <div id="texv" class="pane on"><img id="img" alt=""></div>
-      <div class="info" id="texinfo" hidden></div>
-      <div class="empty" id="texempty">Select a texture to preview</div>
-    </section>
-    <section class="pane" id="aud">
-      <div id="audv" class="pane on">
-        <canvas id="wave" width="1200" height="160"></canvas>
-        <div class="ctl">
-          <button id="play" aria-label="Play/Pause">▶</button>
-          <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Seek">
-          <span class="time" id="time">0:00 / 0:00</span>
-        </div>
-        <div class="meta" id="audmeta"></div>
-        <audio id="audio" preload="auto"></audio>
-      </div>
-      <div class="empty" id="audempty">Select an audio entry to preview</div>
-    </section>
-    <section class="pane" id="data">
-      <div id="datav" class="pane on"></div>
-      <div class="empty" id="dataempty">Select an entry to view its metadata</div>
-    </section>
-    <div id="spin"><i></i></div>
-    <div id="err" role="alert"></div>
+    <canvas id="gl"></canvas>
+    <div id="load"></div>
+    <div id="info" hidden></div>
+    <div id="ov"></div>
+    <div id="empty">Select a model to preview<br><small>Double-click to re-center the camera</small></div>
+    <div id="toasts"></div>
   </div>
 </main>
-<footer id="status">Ready</footer>
+
+<aside id="right">
+  <h4>Properties</h4><div class="kv" id="props"><span>Nothing selected</span></div>
+  <h4>Materials</h4><div id="mats"><div class="kv"><span>-</span></div></div>
+</aside>
+
+<footer id="status"><span id="stsel">Ready</span><span id="sttime"></span><span><i id="dot"></i><span id="stsrv">connecting</span></span></footer>
 
 <script type="module">
 import * as THREE from 'three';
@@ -190,316 +147,305 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 const $ = id => document.getElementById(id);
-const ICONS = {
-  Archives: '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>',
-  Models: '<path d="M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5M12 12v10"/>',
-  Textures: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>',
-  Audio: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
-  Data: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h8"/>',
-  Other: '<path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M13 2v7h7"/>',
-};
-// Server `kind` values are not specified; map loosely, fall back to file extension.
-function group(e) {
-  if (e.expandable || e.kind === 'archive') return 'Archives';
-  const k = e.kind;
-  if (k === 'model') return 'Models';
-  if (k === 'audio') return 'Audio';
-  if (k === 'video' || k === 'data' || k === 'psin' || k === 'rbf' || k === 'xml' || k === 'sgd5' || k === 'rds5' || k === 'objg') return 'Data';
-  const s = (k + ' ' + e.name).toLowerCase();
-  if (/model|drawable|\.(ydr|yft|ydd|glb)\b/.test(s)) return 'Models';
-  if (/audio|awc|\.(wav|ogg|opus)\b/.test(s)) return 'Audio';
-  return 'Other';
-}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
 const fmtSize = n => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
-const fmtTime = s => isFinite(s) ? Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0') : '0:00';
-const setStatus = t => $('status').textContent = t;
-const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const rows = o => Object.entries(o).map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('');
+const kv = o => Object.entries(o).map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('');
+const ROW = 26;
 
-let loads = 0, errTimer;
-const busy = d => { loads += d; $('spin').classList.toggle('on', loads > 0); };
-function showErr(m) {
-  const el = $('err'); el.textContent = m; el.classList.add('on');
-  clearTimeout(errTimer); errTimer = setTimeout(() => el.classList.remove('on'), 6000);
-  setStatus('Error: ' + m);
+function toast(m) {
+  const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; $('toasts').append(t);
+  setTimeout(() => t.remove(), 5000);
 }
-async function api(url, type = 'json') {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error(`${r.status} ${r.statusText || 'request failed'} (${url})`);
-  return type === 'json' ? r.json() : r.blob();
+async function api(url, type = 'json', signal) {
+  const r = await fetch(url, { signal });
+  if (!r.ok) throw new Error(`${r.status} ${(await r.text().catch(() => '')).slice(0, 160) || r.statusText}`);
+  return type === 'json' ? r.json() : r;
 }
 
-function tab(name) {
-  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.p === name));
-  document.querySelectorAll('#stage > .pane').forEach(p => p.classList.toggle('on', p.id === name));
-  if (name === 'model') resize();
-}
-$('tabs').onclick = e => e.target.dataset.p && tab(e.target.dataset.p);
-
-/* ---------- sidebar ---------- */
-let entries = [], selected = null, catFilter = '';
-$('cats').onclick = e => {
-  const b = e.target.closest('.cat'); if (!b) return;
-  document.querySelectorAll('.cat').forEach(c => c.classList.remove('on'));
-  b.classList.add('on');
-  catFilter = b.dataset.c || '';
-  renderTree();
+/* ---------- entries / tree ---------- */
+const ICON = {
+  archive: '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>',
+  model: '<path d="M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5M12 12v10"/>',
+  audio: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+  data: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6"/>',
 };
-function matchesCat(e) {
-  if (!catFilter) return true;
-  const n = e.name.toLowerCase();
-  return catFilter.split('|').some(p => n.includes(p));
-}
-function renderTree() {
-  const q = $('q').value.trim().toLowerCase();
-  const groups = {};
-  const filtered = entries.filter(e => (!q || e.name.toLowerCase().includes(q)) && matchesCat(e));
-  filtered.sort((a, b) => (b.size || 0) - (a.size || 0));
-  for (const e of filtered) (groups[group(e)] ??= []).push(e);
-  const tree = $('tree'); tree.textContent = '';
-  for (const g of Object.keys(ICONS)) {
-    const list = groups[g]; if (!list) continue;
-    const d = document.createElement('details'); d.className = 'group'; d.open = !!q || g !== 'Other';
-    d.innerHTML = `<summary>${g}<span class="n">${list.length}</span></summary>`;
-    const frag = document.createDocumentFragment();
-    for (const e of list) {
-      const b = document.createElement('button'); b.className = 'entry' + (e.index === selected ? ' sel' : '');
-      b.dataset.i = e.index; b.title = e.name;
-      b.innerHTML = `<svg viewBox="0 0 24 24">${ICONS[g]}</svg><span class="nm">${esc(e.name)}</span><span class="sz">${fmtSize(e.size)}</span>`;
-      frag.append(b);
-    }
-    d.append(frag); tree.append(d);
-  }
-  if (!tree.firstChild) tree.innerHTML = '<div class="empty" style="position:static;padding:20px">No matching entries</div>';
-}
-$('tree').onclick = async e => {
-  const b = e.target.closest('.entry'); if (!b) return;
-  const entry = entries.find(x => String(x.index) === b.dataset.i);
-  if (!entry) return;
-  if (entry.expandable && !entry._expanded) {
-    busy(1);
-    try {
-      const children = await api(`/api/entries/${entry.index}`);
-      entry._expanded = true;
-      entries.push(...children);
-      renderTree();
-      setStatus(`Expanded ${entry.name}: ${children.length} entries`);
-    } catch (err) { showErr(`Failed to expand: ${err.message}`); }
-    finally { busy(-1); }
-    return;
-  }
-  select(entry);
-  $('side').classList.remove('open');
+const CHIPS = {
+  All: null,
+  Vehicles: /car|veh|truck|bike|heli|plane|boat|auto|taxi|bus/i,
+  Weapons: /weap|gun|pistol|rifle|smg|shotgun|knife|^w_/i,
+  Characters: /ped|player|char|npc|head|hair|^cs_|^a_[mf]_/i,
+  Buildings: /bldg|build|house|apt|shop|tower|wall/i,
+  Props: /prop|^pr_|furn|crate|barrel|chair|table/i,
+  Audio: e => e.kind === 'audio' || /awc|audio|sfx|snd|sound/i.test(e.name),
 };
-// both search boxes drive one filter
-for (const [a, b] of [['q', 'q2'], ['q2', 'q']])
-  $(a).oninput = () => { $(b).value = $(a).value; renderTree(); };
+const kindOf = e => e.expandable || e.kind === 'archive' ? 'archive' : e.kind === 'model' ? 'model' : e.kind === 'audio' ? 'audio' : 'data';
+const key = e => String(e.index);
 
-async function select(e) {
-  selected = e.index;
-  document.querySelectorAll('.entry').forEach(b => b.classList.toggle('sel', b.dataset.i == e.index));
-  setStatus(`#${e.index}  ${e.name}  ${fmtSize(e.size)}  [${e.kind}]`);
-  const g = group(e);
-  busy(1);
+let top = [], children = new Map(), expanded = new Set(), results = null, chip = 'All', q = '', rows = [], sel = null, searchTok = 0;
+
+function matchChip(e) {
+  const f = CHIPS[chip]; if (!f) return true;
+  return typeof f === 'function' ? f(e) : f.test(e.name);
+}
+const bySize = (a, b) => b.size - a.size;
+function buildRows() {
+  const out = [];
+  if (results || chip !== 'All') {
+    let base = results;
+    if (!base) { base = [...top]; for (const c of children.values()) base.push(...c); }
+    for (const e of base.filter(matchChip).sort(bySize)) out.push({ e, d: 0 });
+  } else {
+    const walk = (list, d) => { for (const e of [...list].sort(bySize)) {
+      out.push({ e, d });
+      if (expanded.has(key(e)) && children.has(key(e))) walk(children.get(key(e)), d + 1);
+    } };
+    walk(top, 0);
+  }
+  rows = out;
+  $('count').textContent = `${rows.length.toLocaleString()} entries${results ? ' (search)' : ''}`;
+  $('spacer').style.height = rows.length * ROW + 'px';
+  paint(true);
+}
+
+let lastRange = '';
+function paint(force) {
+  const l = $('list'), a = Math.max(0, Math.floor(l.scrollTop / ROW) - 5), b = Math.min(rows.length, Math.ceil((l.scrollTop + l.clientHeight) / ROW) + 5);
+  const sig = `${a}-${b}`; if (!force && sig === lastRange) return; lastRange = sig;
+  if (!rows.length) return $('spacer').innerHTML = '<div class="msg">No matching entries</div>';
+  let h = '';
+  for (let i = a; i < b; i++) {
+    const { e, d } = rows[i], k = kindOf(e);
+    h += `<div class="row ${k === 'archive' ? 'arch' : ''}${key(e) === sel ? ' sel' : ''}" data-i="${i}" style="top:${i * ROW}px;padding-left:${8 + d * 14}px" title="${esc(e.name)}">
+      <svg viewBox="0 0 24 24">${ICON[k]}</svg><span class="nm">${esc(e.name)}</span>
+      ${k === 'archive' ? `<span class="ct">${expanded.has(key(e)) ? children.get(key(e)).length : '+'}</span>` : ''}<span class="sz">${fmtSize(e.size)}</span></div>`;
+  }
+  $('spacer').innerHTML = h;
+}
+$('list').addEventListener('scroll', () => paint(), { passive: true });
+new ResizeObserver(() => paint(true)).observe($('list'));
+
+async function toggleArchive(e) {
+  const k = key(e);
+  if (expanded.has(k)) { expanded.delete(k); return buildRows(); }
+  if (!children.has(k)) {
+    setBusy(true);
+    try { children.set(k, await api(`/api/entries/${e.index}`)); }
+    catch (err) { toast(`Failed to expand ${e.name}: ${err.message}`); return; }
+    finally { setBusy(false); }
+  }
+  expanded.add(k); buildRows();
+}
+async function activate(e, dbl) {
+  if (kindOf(e) === 'archive') {
+    if (results) { $('q').value = ''; q = ''; results = null; }
+    return toggleArchive(e);
+  }
+  if (key(e) === sel) { if (dbl) frame(); return; }
+  sel = key(e); paint(true); $('side').classList.remove('open');
+  await open(e);
+}
+$('list').onclick = ev => { const r = ev.target.closest('.row'); if (r) activate(rows[r.dataset.i].e, false); };
+$('list').ondblclick = ev => { const r = ev.target.closest('.row'); if (r) activate(rows[r.dataset.i].e, true); };
+$('list').onkeydown = ev => {
+  if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') return;
+  ev.preventDefault();
+  let i = rows.findIndex(r => key(r.e) === sel); i = Math.max(0, Math.min(rows.length - 1, i + (ev.key === 'ArrowDown' ? 1 : -1)));
+  if (!rows[i]) return;
+  const l = $('list'); if (i * ROW < l.scrollTop) l.scrollTop = i * ROW; else if ((i + 1) * ROW > l.scrollTop + l.clientHeight) l.scrollTop = (i + 1) * ROW - l.clientHeight;
+  activate(rows[i].e, false);
+};
+
+/* search (debounced) + chips */
+let deb;
+$('q').oninput = () => { clearTimeout(deb); deb = setTimeout(runSearch, 300); };
+async function runSearch() {
+  q = $('q').value.trim(); const tok = ++searchTok;
+  if (!q) { results = null; return buildRows(); }
   try {
-    if (g === 'Models' || g === 'Other') await loadModel(e).catch(() => loadData(e));
-    else if (g === 'Textures') await loadTexture(e);
-    else if (g === 'Audio') await loadAudio(e);
-    else await loadData(e);
-  } catch (err) { showErr(`Failed to load ${e.name}: ${err.message}`); }
-  finally { busy(-1); }
+    const hits = await api(`/api/search?q=${encodeURIComponent(q)}`);
+    if (tok !== searchTok) return;
+    const ql = q.toLowerCase(), seen = new Set(hits.map(key)); // server searches top level only; add expanded children
+    for (const c of children.values()) for (const e of c) if (e.name.toLowerCase().includes(ql) && !seen.has(key(e))) hits.push(e);
+    results = hits;
+  } catch (err) { if (tok === searchTok) toast('Search failed: ' + err.message); return; }
+  buildRows();
 }
+$('chips').innerHTML = Object.keys(CHIPS).map(c => `<button class="chip${c === chip ? ' on' : ''}">${c}</button>`).join('');
+$('chips').onclick = ev => {
+  if (!ev.target.classList.contains('chip')) return;
+  chip = ev.target.textContent;
+  document.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c.textContent === chip));
+  buildRows();
+};
 
-/* ---------- 3D ---------- */
+/* ---------- three.js ---------- */
 const canvas = $('gl');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-const scene = new THREE.Scene(); scene.background = new THREE.Color(0x14142a);
-const camera = new THREE.PerspectiveCamera(50, 1, 0.01, 5000); camera.position.set(2, 1.5, 3);
-const controls = new OrbitControls(camera, canvas); controls.enableDamping = true;
-scene.add(new THREE.AmbientLight(0xffffff, 0.8));
-const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(5, 10, 7); scene.add(sun);
-const gridMat = { c1: 0xe94560, c2: 0x26335a };
-let grid = new THREE.GridHelper(10, 20, gridMat.c1, gridMat.c2); scene.add(grid);
-let current = null;
-
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.2;
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x0d1117);
+const camera = new THREE.PerspectiveCamera(45, 1, 0.01, 5000); camera.position.set(3, 2, 4);
+const controls = new OrbitControls(camera, canvas); controls.enableDamping = true; controls.autoRotateSpeed = 1.5;
+scene.add(new THREE.AmbientLight(0xffffff, 0.5), new THREE.HemisphereLight(0xffffff, 0x444444, 0.3));
+const sun = new THREE.DirectionalLight(0xffffff, 1.5); sun.position.set(5, 10, 7); scene.add(sun);
+let grid, gridSize = 10, current = null, wire = false, dark = true, glb = null, radius = 1;
+function makeGrid(size) {
+  if (grid) { scene.remove(grid); grid.dispose(); }
+  gridSize = size;
+  grid = new THREE.GridHelper(size, 20, dark ? 0x58a6ff : 0x57606a, dark ? 0x30363d : 0xd0d7de); scene.add(grid);
+}
+makeGrid(10);
 function resize() {
-  const p = canvas.parentElement, w = p.clientWidth, h = p.clientHeight;
-  if (!w || !h) return;
+  const s = $('stage'), w = s.clientWidth, h = s.clientHeight; if (!w || !h) return;
   renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
 }
-addEventListener('resize', resize);
 new ResizeObserver(resize).observe($('stage'));
 renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
 
-function disposeObj(o) {
+function dispose(o) {
   o.traverse(n => {
     n.geometry?.dispose();
-    for (const m of [].concat(n.material ?? [])) {
-      for (const v of Object.values(m)) v?.isTexture && v.dispose();
-      m.dispose();
-    }
+    for (const m of [].concat(n.material ?? [])) { for (const v of Object.values(m)) v?.isTexture && v.dispose(); m.dispose(); }
   });
 }
-
-function loadModel(e) {
-  return new Promise((res, rej) => {
-    new GLTFLoader().load(`/api/entry/${e.index}/model.glb`, gltf => {
-      if (current) { scene.remove(current); disposeObj(current); }
-      current = gltf.scene; scene.add(current);
-      let verts = 0, tris = 0; const mats = new Set();
-      current.traverse(n => {
-        if (!n.isMesh) return;
-        const g = n.geometry, pos = g.attributes.position;
-        verts += pos?.count ?? 0; tris += (g.index?.count ?? pos?.count ?? 0) / 3;
-        [].concat(n.material).forEach(m => mats.add(m));
-      });
-      const box = new THREE.Box3().setFromObject(current);
-      const size = box.getSize(new THREE.Vector3()), ctr = box.getCenter(new THREE.Vector3());
-      const r = Math.max(size.x, size.y, size.z) || 1;
-      // sit model on the grid, scale grid to model
-      current.position.sub(new THREE.Vector3(ctr.x, box.min.y, ctr.z));
-      scene.remove(grid); grid.dispose?.();
-      grid = new THREE.GridHelper(Math.ceil(r * 3), 20, gridMat.c1, gridMat.c2); scene.add(grid);
-      controls.target.set(0, size.y / 2, 0);
-      camera.near = r / 1000; camera.far = r * 100; camera.updateProjectionMatrix();
-      camera.position.set(r * 1.2, size.y / 2 + r * 0.6, r * 1.8);
-      controls.update();
-      $('modelinfo').hidden = false; $('modelempty').hidden = true;
-      $('modelinfo').innerHTML = rows({ Vertices: verts.toLocaleString(), Triangles: Math.round(tris).toLocaleString(),
-        Materials: mats.size, Size: [size.x, size.y, size.z].map(v => v.toFixed(2)).join(' × ') });
-      tab('model'); res();
-    }, ev => ev.lengthComputable && setStatus(`Loading ${e.name}… ${Math.round(ev.loaded / ev.total * 100)}%`),
-    err => rej(err instanceof Error ? err : new Error(err?.message || 'GLB load failed')));
-  });
+function frame() {
+  controls.target.set(0, radius, 0);
+  const d = radius * 1.5; // model is centered on x/z with its base on the grid; bounding radius ~ half max extent
+  camera.position.set(d * 0.8, radius + d * 0.5, d);
+  camera.near = radius / 500; camera.far = radius * 200; camera.updateProjectionMatrix();
+  controls.minDistance = radius * 0.1; controls.maxDistance = radius * 20; controls.update();
 }
+const eachMat = f => current?.traverse(n => n.isMesh && [].concat(n.material).forEach(f));
+function setWire() { eachMat(m => m.wireframe = wire); $('wire').classList.toggle('on', wire); }
 
-/* ---------- texture (zoom/pan) ---------- */
-const img = $('img'), texv = $('texv');
-let z = 1, px = 0, py = 0, texUrl;
-const applyT = () => img.style.transform = `translate(${px}px,${py}px) scale(${z})`;
-function fit() {
-  z = Math.min(texv.clientWidth / img.naturalWidth, texv.clientHeight / img.naturalHeight, 1) * 0.95 || 1;
-  px = (texv.clientWidth - img.naturalWidth * z) / 2; py = (texv.clientHeight - img.naturalHeight * z) / 2; applyT();
+/* ---------- loading ---------- */
+let loadCtl, loadTok = 0, entry = null;
+function setBusy(on, pct) {
+  const b = $('load'); b.classList.toggle('ind', on && pct == null);
+  b.style.width = !on ? '0' : pct == null ? '' : pct + '%';
 }
-texv.addEventListener('wheel', ev => {
-  ev.preventDefault();
-  const r = texv.getBoundingClientRect(), cx = ev.clientX - r.left, cy = ev.clientY - r.top;
-  const nz = Math.min(64, Math.max(0.05, z * (ev.deltaY < 0 ? 1.15 : 1 / 1.15)));
-  px = cx - (cx - px) * nz / z; py = cy - (cy - py) * nz / z; z = nz; applyT();
-}, { passive: false });
-texv.onpointerdown = ev => { texv.setPointerCapture(ev.pointerId); texv.classList.add('drag'); };
-texv.onpointermove = ev => { if (texv.hasPointerCapture(ev.pointerId)) { px += ev.movementX; py += ev.movementY; applyT(); } };
-texv.onpointerup = () => texv.classList.remove('drag');
-texv.ondblclick = fit;
-
-async function loadTexture(e) {
-  const [blob, info] = await Promise.all([
-    api(`/api/entry/${e.index}/texture.png`, 'blob'),
-    api(`/api/entry/${e.index}/info`).catch(() => ({})),
-  ]);
-  URL.revokeObjectURL(texUrl); texUrl = URL.createObjectURL(blob);
-  await new Promise((ok, no) => { img.onload = ok; img.onerror = () => no(new Error('Invalid PNG')); img.src = texUrl; });
-  tab('tex'); fit();
-  $('texempty').hidden = true; $('texinfo').hidden = false;
-  $('texinfo').innerHTML = rows({
-    Dimensions: `${img.naturalWidth} × ${img.naturalHeight}`,
-    Format: info.format ?? info.pixel_format ?? '—',
-    Mips: info.mips ?? info.mip_levels ?? info.levels ?? '—',
-    Zoom: 'scroll / drag / dblclick = fit',
-  });
-}
-
-/* ---------- audio ---------- */
-const audio = $('audio'); let peaks = null;
-function drawWave() {
-  const c = $('wave'), x = c.getContext('2d'), w = c.width, h = c.height;
-  x.clearRect(0, 0, w, h);
-  const frac = audio.duration ? audio.currentTime / audio.duration : 0;
-  if (!peaks) { x.fillStyle = '#8b93a7'; x.font = '14px sans-serif'; x.fillText('Waveform unavailable', 16, h / 2); return; }
-  for (let i = 0; i < w; i++) {
-    const p = peaks[Math.floor(i / w * peaks.length)] * (h / 2 - 4);
-    x.fillStyle = i / w < frac ? '#e94560' : '#2c4a85';
-    x.fillRect(i, h / 2 - p, 1, Math.max(1, p * 2));
+async function fetchBuf(url, signal) {
+  const r = await api(url, 'raw', signal), total = +r.headers.get('content-length') || 0;
+  if (!r.body) return r.arrayBuffer();
+  const reader = r.body.getReader(), parts = []; let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read(); if (done) break;
+    parts.push(value); got += value.length;
+    if (total) setBusy(true, Math.round(got / total * 100));
   }
+  const out = new Uint8Array(got); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; }
+  return out.buffer;
 }
-async function loadAudio(e) {
-  const url = `/api/entry/${e.index}/audio.opus`;
-  const [buf, info] = await Promise.all([
-    api(url, 'blob').then(b => b.arrayBuffer()),
-    api(`/api/entry/${e.index}/info`).catch(() => ({})),
-  ]);
-  audio.src = URL.createObjectURL(new Blob([buf], { type: 'audio/ogg; codecs=opus' }));
-  peaks = null; let chans = info.channels ?? '—';
+function showOverlay(html) { $('ov').innerHTML = html; $('ov').classList.add('on'); }
+function showProps(e, extra = {}) {
+  const stem = e.name.replace(/\.[^.]+$/, ''), ext = (e.name.match(/\.([^.]+)$/) || [])[1] || '-';
+  $('props').innerHTML = kv({ Path: e.index, Name: e.name, Size: `${fmtSize(e.size)} (${e.size.toLocaleString()} B)`,
+    Format: `${ext} / ${e.kind}`, Hash: /^0x[0-9a-f]+$/i.test(stem) ? stem : '-', ...extra });
+}
+
+async function open(e) {
+  loadCtl?.abort(); loadCtl = new AbortController(); const tok = ++loadTok, t0 = performance.now(), sig = loadCtl.signal;
+  entry = e; showProps(e); $('title').textContent = e.index + '  ' + e.name;
+  $('stsel').textContent = `${e.name}  ${fmtSize(e.size)}  [${e.kind}]`; $('sttime').textContent = '';
+  $('ov').classList.remove('on'); setBusy(true);
   try {
-    const ctx = new AudioContext(), d = await ctx.decodeAudioData(buf.slice(0)); ctx.close();
-    chans = d.numberOfChannels; const ch = d.getChannelData(0), n = 1200, step = Math.floor(ch.length / n) || 1;
-    peaks = new Float32Array(n);
-    for (let i = 0; i < n; i++) { let m = 0; for (let j = i * step; j < Math.min((i + 1) * step, ch.length); j++) m = Math.max(m, Math.abs(ch[j])); peaks[i] = m; }
-    $('audmeta').innerHTML = `<span>Duration <b>${fmtTime(d.duration)}</b></span><span>Codec <b>${esc(info.codec ?? 'Opus')}</b></span><span>Channels <b>${chans}</b></span><span>Sample rate <b>${d.sampleRate} Hz</b></span>`;
-  } catch {
-    $('audmeta').innerHTML = `<span>Codec <b>${esc(info.codec ?? 'Opus')}</b></span><span>Channels <b>${chans}</b></span>`;
-  }
-  $('audempty').hidden = true; tab('aud'); drawWave(); updTime();
+    if (kindOf(e) === 'audio') {
+      const url = URL.createObjectURL(new Blob([await fetchBuf(`/api/entry/${e.index}/audio.opus`, sig)], { type: 'audio/ogg' }));
+      if (tok !== loadTok) return URL.revokeObjectURL(url);
+      showOverlay(`<audio controls autoplay src="${url}" style="width:min(480px,80vw)"></audio>`);
+    } else {
+      // models, and "other" entries: try model, then texture, then metadata
+      try { await loadModel(e, await fetchBuf(`/api/entry/${e.index}/model.glb`, sig), tok); }
+      catch (err) {
+        if (err.name === 'AbortError' || tok !== loadTok) return;
+        if (e.kind === 'model') toast(`Model failed: ${err.message}`);
+        $('info').hidden = true; $('mats').innerHTML = '<div class="kv"><span>-</span></div>';
+        try {
+          const url = URL.createObjectURL(new Blob([await fetchBuf(`/api/entry/${e.index}/texture.png`, sig)], { type: 'image/png' }));
+          if (tok !== loadTok) return URL.revokeObjectURL(url);
+          showOverlay(`<img src="${url}" alt="">`);
+        } catch (err2) {
+          if (err2.name === 'AbortError' || tok !== loadTok) return;
+          const info = await api(`/api/entry/${e.index}/info`, 'json', sig);
+          if (tok !== loadTok) return;
+          showOverlay(`<pre>${esc(JSON.stringify(info, null, 2))}</pre>`);
+        }
+      }
+    }
+    if (tok === loadTok) $('sttime').textContent = `loaded in ${Math.round(performance.now() - t0)} ms`;
+  } catch (err) { if (err.name !== 'AbortError') toast(`Failed to load ${e.name}: ${err.message}`); }
+  finally { if (tok === loadTok) { setBusy(true, 100); setTimeout(() => tok === loadTok && setBusy(false), 200); } }
 }
-function updTime() {
-  $('time').textContent = `${fmtTime(audio.currentTime)} / ${fmtTime(audio.duration)}`;
-  if (audio.duration) $('seek').value = audio.currentTime / audio.duration * 1000;
-  drawWave();
-}
-$('play').onclick = () => audio.paused ? audio.play().catch(e => showErr('Playback failed: ' + e.message)) : audio.pause();
-audio.onplay = () => $('play').textContent = '⏸';
-audio.onpause = audio.onended = () => $('play').textContent = '▶';
-audio.ontimeupdate = updTime;
-audio.onloadedmetadata = updTime;
-$('seek').oninput = e => { if (audio.duration) audio.currentTime = e.target.value / 1000 * audio.duration; };
-$('wave').onclick = e => {
-  const r = e.target.getBoundingClientRect();
-  if (audio.duration) audio.currentTime = (e.clientX - r.left) / r.width * audio.duration;
-};
 
-/* ---------- data (JSON tree) ---------- */
-function node(v, key) {
-  const k = key !== undefined ? `<span class="k">${esc(key)}</span>: ` : '';
-  if (v === null || typeof v !== 'object') {
-    const cls = typeof v === 'string' ? 's' : typeof v === 'number' ? 'nu' : 'b';
-    const d = document.createElement('div'); d.className = 'l';
-    d.innerHTML = `${k}<span class="${cls}">${esc(typeof v === 'string' ? JSON.stringify(v) : v)}</span>`; return d;
+function loadModel(e, buf, tok) {
+  return new Promise((res, rej) => new GLTFLoader().parse(buf, '', gltf => {
+    if (tok !== loadTok) return res();
+    if (current) { scene.remove(current); dispose(current); }
+    current = gltf.scene; glb = new Blob([buf], { type: 'model/gltf-binary' }); scene.add(current);
+    let verts = 0, tris = 0; const mats = new Set();
+    current.traverse(n => {
+      if (!n.isMesh) return;
+      const p = n.geometry.attributes.position; verts += p?.count ?? 0; tris += (n.geometry.index?.count ?? p?.count ?? 0) / 3;
+      [].concat(n.material).forEach(m => mats.add(m));
+    });
+    const box = new THREE.Box3().setFromObject(current), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+    current.position.sub(new THREE.Vector3(c.x, box.min.y, c.z));
+    radius = Math.max(size.x, size.y, size.z) / 2 || 1; makeGrid(Math.ceil(radius * 6)); frame(); setWire();
+    $('empty').hidden = true; $('info').hidden = false;
+    $('info').innerHTML = kv({ Vertices: verts.toLocaleString(), Triangles: Math.round(tris).toLocaleString(), Materials: mats.size,
+      Bounds: [size.x, size.y, size.z].map(v => v.toFixed(2)).join(' x ') });
+    showProps(e, { Vertices: verts.toLocaleString(), Triangles: Math.round(tris).toLocaleString() }); showMaterials([...mats]);
+    res();
+  }, err => rej(err instanceof Error ? err : new Error(err?.message || 'GLB parse failed'))));
+}
+
+function showMaterials(mats) {
+  const box = $('mats'); box.textContent = '';
+  if (!mats.length) return box.innerHTML = '<div class="kv"><span>None</span></div>';
+  for (const m of mats) {
+    const div = document.createElement('div'); div.className = 'mat';
+    const hash = m.userData?.shader ?? m.userData?.shaderHash ?? m.userData?.hash ?? '';
+    const slots = { diffuse: m.map, normal: m.normalMap, emissive: m.emissiveMap, rough: m.roughnessMap }, used = Object.entries(slots).filter(([, t]) => t);
+    div.innerHTML = `<div class="n">${esc(m.name || 'unnamed')}</div><div class="h">shader: ${esc(hash || 'n/a')}<br>slots: ${used.map(u => u[0]).join(', ') || 'none'}</div>`;
+    if (used.length) {
+      const th = document.createElement('div'); th.className = 'thumbs';
+      for (const [name, t] of used) {
+        const f = document.createElement('figure'), c = document.createElement('canvas'); c.width = c.height = 64;
+        try { c.getContext('2d').drawImage(t.image, 0, 0, 64, 64); } catch {}
+        const cap = document.createElement('figcaption'); cap.textContent = name; f.append(c, cap); th.append(f);
+      }
+      div.append(th);
+    }
+    box.append(div);
   }
-  const ent = Object.entries(v), d = document.createElement('details');
-  d.open = key === undefined;
-  d.innerHTML = `<summary>${k}${Array.isArray(v) ? `[${ent.length}]` : `{${ent.length}}`}</summary>`;
-  for (const [ck, cv] of ent) d.append(node(cv, ck));
-  return d;
 }
-async function loadData(e) {
-  const info = await api(`/api/entry/${e.index}/info`);
-  $('datav').textContent = ''; $('datav').append(node(info));
-  $('dataempty').hidden = true; tab('data');
-}
+
+/* ---------- toolbar ---------- */
+$('wire').onclick = () => { wire = !wire; setWire(); };
+$('bgb').onclick = () => { dark = !dark; scene.background.set(dark ? 0x0d1117 : 0xeef1f5); makeGrid(gridSize); $('bgb').classList.toggle('on', !dark); };
+$('rot').onclick = () => { controls.autoRotate = !controls.autoRotate; $('rot').classList.toggle('on', controls.autoRotate); };
+$('dl').onclick = () => {
+  if (!glb || !entry) return toast('No model loaded');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(glb); a.download = entry.name.replace(/\.[^.]+$/, '') + '.glb'; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+$('fs').onclick = () => document.fullscreenElement ? document.exitFullscreen() : $('stage').requestFullscreen?.().catch(e => toast(e.message));
+$('rtog').onclick = () => { document.body.classList.toggle('noright'); $('rtog').classList.toggle('on'); };
+$('menu').onclick = () => $('side').classList.toggle('open');
+$('ov').addEventListener('click', ev => ev.target === $('ov') && $('ov').classList.remove('on'));
 
 /* ---------- boot ---------- */
-$('menu').onclick = () => $('side').classList.toggle('open');
+async function ping() {
+  try { const v = await api('/api/version'); $('dot').className = 'ok'; $('stsrv').textContent = 'server ok'; $('ver').textContent = 'v' + v.version; }
+  catch { $('dot').className = 'bad'; $('stsrv').textContent = 'server offline'; }
+}
+ping(); setInterval(ping, 10000);
 (async () => {
-  busy(1);
-  try {
-    entries = await api('/api/entries');
-    if (!Array.isArray(entries)) { // tolerate {archive, version, entries}
-      const o = entries; $('archive').textContent = o.archive ?? o.name ?? 'archive';
-      if (o.version) $('ver').textContent = 'v' + String(o.version).replace(/^v/, '');
-      entries = o.entries ?? [];
-    }
-    $('count').textContent = entries.length.toLocaleString() + ' entries';
-    renderTree(); setStatus(`${entries.length} entries loaded`);
-    if (!$('archive').textContent || $('archive').textContent === 'no archive') $('archive').textContent = location.host;
-  } catch (err) {
-    showErr('Could not load archive entries: ' + err.message);
-    $('tree').innerHTML = '<div class="empty" style="position:static;padding:20px">Server unreachable</div>';
-  } finally { busy(-1); }
-  // best-effort version badge
-  fetch('/api/version').then(r => r.ok ? r.json() : null).then(v => v && ($('ver').textContent = 'v' + (v.version ?? v))).catch(() => {});
+  setBusy(true);
+  try { top = await api('/api/entries'); buildRows(); $('stsel').textContent = `${top.length.toLocaleString()} top-level entries`; }
+  catch (err) { toast('Could not load entries: ' + err.message); $('count').textContent = 'Server unreachable'; }
+  finally { setBusy(false); }
 })();
-resize();
 </script>
 </body>
 </html>
