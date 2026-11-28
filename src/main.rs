@@ -653,7 +653,7 @@ fn cmd_serve(archive_path: &PathBuf, port: u16, textures: &[PathBuf], dedup: Opt
         match ext {
             "awc" => "audio",
             "bk2" => "video",
-            "ydr" | "bin" => "model",
+            "ydr" => "model",
             "rpf" => "archive",
             "psin" | "rbf" | "xml" | "gfx" | "sgd5" | "rds5" | "objg" => "data",
             _ => ext,
