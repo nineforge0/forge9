@@ -649,24 +649,32 @@ fn cmd_serve(archive_path: &PathBuf, port: u16, textures: &[PathBuf], dedup: Opt
         found
     };
 
-    fn classify(ext: &str) -> &str {
+    fn classify_entry(archive: &rpf9::reader::Archive, e: &rpf9::entry::Entry, ext: &str, name: &str) -> &'static str {
         match ext {
-            "awc" => "audio",
-            "bk2" => "video",
-            "ydr" => "model",
-            "rpf" => "archive",
-            "psin" | "rbf" | "xml" | "gfx" | "sgd5" | "rds5" | "objg" => "data",
-            _ => ext,
+            "awc" => return "audio",
+            "bk2" => return "video",
+            "ydr" => return "model",
+            "rpf" => return "archive",
+            "psin" | "rbf" | "xml" | "gfx" | "sgd5" | "rds5" | "objg" => return "data",
+            _ => {}
         }
+        if name.contains(".#dr") || name.contains(".#dd") || name.contains(".#ft") { return "model"; }
+        let head = archive.head(e, 24);
+        if head.len() >= 24 && head[..8] == [0; 8] {
+            let p = u64::from_le_bytes(head[8..16].try_into().unwrap());
+            if (0x5000_0000..0x5200_0000).contains(&p) { return "model"; }
+        }
+        "data"
     }
     fn list_entries(archive: &rpf9::reader::Archive, dict: &rpf9::hashes::Dict) -> Vec<serde_json::Value> {
         archive.entries().iter().map(|e| {
             let ext = archive.sniff(e);
             let name = e.name_hash.and_then(|h| dict.name(h)).map(str::to_string)
                 .unwrap_or_else(|| format!("{:#010x}", e.name_hash.unwrap_or(0)));
+            let kind = classify_entry(archive, e, ext, &name);
             serde_json::json!({
                 "index": e.index, "name": format!("{name}.{ext}"), "size": e.size,
-                "kind": classify(ext), "expandable": ext == "rpf"
+                "kind": kind, "expandable": ext == "rpf"
             })
         }).collect()
     }
@@ -697,9 +705,10 @@ fn cmd_serve(archive_path: &PathBuf, port: u16, textures: &[PathBuf], dedup: Opt
                                     let ext = nested.sniff(e);
                                     let name = e.name_hash.and_then(|h| dict.name(h)).map(str::to_string)
                                         .unwrap_or_else(|| format!("{:#010x}", e.name_hash.unwrap_or(0)));
+                                    let kind = classify_entry(&nested, e, ext, &name);
                                     serde_json::json!({
                                         "index": format!("{parent}/{}", e.index), "name": format!("{name}.{ext}"),
-                                        "size": e.size, "kind": classify(ext), "expandable": ext == "rpf"
+                                        "size": e.size, "kind": kind, "expandable": ext == "rpf"
                                     })
                                 }).collect();
                                 (200, "application/json", serde_json::to_string(&children).unwrap().into_bytes())

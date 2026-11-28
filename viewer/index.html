@@ -277,7 +277,7 @@ async function select(e) {
   const g = group(e);
   busy(1);
   try {
-    if (g === 'Models') await loadModel(e);
+    if (g === 'Models' || g === 'Other') await loadModel(e).catch(() => loadData(e));
     else if (g === 'Textures') await loadTexture(e);
     else if (g === 'Audio') await loadAudio(e);
     else await loadData(e);
