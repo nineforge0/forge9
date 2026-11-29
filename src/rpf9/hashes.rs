@@ -189,3 +189,90 @@ mod tests {
         fs::remove_file(path).unwrap();
     }
 }
+
+// ---------------------------------------------------------------------------
+// 64-bit name hash
+// ---------------------------------------------------------------------------
+
+/// MurmurHash3 x64 128, returning the low half (`h1`).
+///
+/// RPF9 keeps entry names twice: a 32-bit `joaat` column and an 8-byte column
+/// (`0x73bcb72dce74f11f`) whose function was unidentified. It is this hash, taken over the
+/// **lowercased** name. Typed resources hash the stem only — the extension lives in a separate
+/// TOC field, so `ma_sqr_merged.#dr` is hashed as `ma_sqr_merged` — while plain files (`.awc`,
+/// `.xml`, …) hash the full name including the extension.
+pub fn murmur3_x64_128(data: &[u8]) -> u64 {
+    const C1: u64 = 0x87c3_7b91_1142_53d5;
+    const C2: u64 = 0x4cf5_ad43_2745_937f;
+
+    fn fmix(mut k: u64) -> u64 {
+        k ^= k >> 33;
+        k = k.wrapping_mul(0xff51_afd7_ed55_8ccd);
+        k ^= k >> 33;
+        k = k.wrapping_mul(0xc4ce_b9fe_1a85_ec53);
+        k ^= k >> 33;
+        k
+    }
+
+    let mut h1: u64 = 0;
+    let mut h2: u64 = 0;
+    for block in data.chunks_exact(16) {
+        let mut k1 = u64::from_le_bytes(block[..8].try_into().unwrap());
+        let mut k2 = u64::from_le_bytes(block[8..].try_into().unwrap());
+        k1 = k1.wrapping_mul(C1).rotate_left(31).wrapping_mul(C2);
+        h1 ^= k1;
+        h1 = h1.rotate_left(27).wrapping_add(h2).wrapping_mul(5).wrapping_add(0x52dc_e729);
+        k2 = k2.wrapping_mul(C2).rotate_left(33).wrapping_mul(C1);
+        h2 ^= k2;
+        h2 = h2.rotate_left(31).wrapping_add(h1).wrapping_mul(5).wrapping_add(0x3849_5ab5);
+    }
+    let tail = &data[data.len() / 16 * 16..];
+    let mut k1: u64 = 0;
+    let mut k2: u64 = 0;
+    for (i, &b) in tail.iter().enumerate() {
+        if i < 8 {
+            k1 ^= (b as u64) << (8 * i);
+        } else {
+            k2 ^= (b as u64) << (8 * (i - 8));
+        }
+    }
+    if tail.len() > 8 {
+        h2 ^= k2.wrapping_mul(C2).rotate_left(33).wrapping_mul(C1);
+    }
+    if !tail.is_empty() {
+        h1 ^= k1.wrapping_mul(C1).rotate_left(31).wrapping_mul(C2);
+    }
+    let len = data.len() as u64;
+    h1 ^= len;
+    h2 ^= len;
+    h1 = h1.wrapping_add(h2);
+    h2 = h2.wrapping_add(h1);
+    h1 = fmix(h1);
+    h2 = fmix(h2);
+    h1.wrapping_add(h2)
+}
+
+/// Name hash as RPF9 stores it: [`murmur3_x64_128`] over the lowercased bytes.
+pub fn name_hash64(name: &str) -> u64 {
+    murmur3_x64_128(name.to_lowercase().as_bytes())
+}
+
+#[cfg(test)]
+mod murmur_tests {
+    use super::*;
+
+    /// Reference vectors from the MurmurHash3 x64 128 specification (h1 of the pair).
+    #[test]
+    fn matches_reference_vectors() {
+        assert_eq!(murmur3_x64_128(b""), 0);
+        assert_eq!(murmur3_x64_128(b"hello"), 0xcbd8_a7b3_41bd_9b02);
+        assert_eq!(murmur3_x64_128(b"The quick brown fox jumps over the lazy dog"),
+                   0xe34b_bc7b_bc07_1b6c);
+    }
+
+    #[test]
+    fn name_hash_lowercases() {
+        assert_eq!(name_hash64("Setup2.xml"), name_hash64("setup2.xml"));
+        assert_ne!(name_hash64("setup2.xml"), name_hash64("setup2"));
+    }
+}

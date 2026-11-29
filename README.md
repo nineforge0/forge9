@@ -135,7 +135,7 @@ For a graphics diagnostic you can reproduce with synthetic buffers, see the
 | `mod make` | Generate patch ops from an original and edited file |
 | `mod verify` | Check every guard and op without writing |
 | `mod apply` | Repack with all patches; `--verify` reopens and checks |
-| `hash` | Compute joaat hash of a name |
+| `hash` | Compute joaat hash of a name (`--64` also prints the 64-bit name hash) |
 | `harvest` | Name unknown PSIN schema hashes from archive strings |
 
 Published mods: [forge9-mods](https://github.com/nineforge0/forge9-mods). Full spec: [docs/mod_format.md](docs/mod_format.md).
@@ -316,7 +316,7 @@ src/
     reader.rs       Archive::open with key discovery, entry reads
     writer.rs       in-place replace and full repack
     psin.rs         PSIN / PSO binary-XML decoder
-    hashes.rs       joaat and name dictionaries
+    hashes.rs       joaat, MurmurHash3 x64 128 (64-bit names) and dictionaries
   formats/          payload decoders (one file per format)
     awc.rs          AWC audio containers
     sgd5.rs         SGD5 shader databases

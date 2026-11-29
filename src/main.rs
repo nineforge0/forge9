@@ -177,7 +177,13 @@ enum Command {
         normal: Option<String>,
     },
     /// Compute the joaat hash of a name
-    Hash { name: String },
+    Hash {
+        name: String,
+        /// Also print the 64-bit name hash (MurmurHash3 x64 128) used by the TOC column
+        /// `0x73bcb72dce74f11f`. Typed resources hash the stem only, plain files the full name.
+        #[arg(long = "64")]
+        wide: bool,
+    },
     /// List audio streams in an AWC entry
     Awc {
         archive: PathBuf,
@@ -466,10 +472,14 @@ enum ModCommand {
 fn main() -> Result<()> {
     let cli = Cli::parse();
     let dict = rpf9::hashes::Dict::load(cli.dict.as_deref())?;
-    if let Command::Hash { name } = &cli.command {
+    if let Command::Hash { name, wide } = &cli.command {
         let h = rpf9::hashes::joaat(name);
         println!("{h:#010x}  {name}");
         if let Some(known) = dict.name(h).filter(|k| k != name) { println!("  (dictionary: {known})"); }
+        if *wide {
+            let w = rpf9::hashes::name_hash64(name);
+            println!("{w:#018x}  {name}  (64-bit)");
+        }
         return Ok(());
     }
     if let Command::Mod(ModCommand::Init { path }) = &cli.command {
