@@ -101,7 +101,7 @@ For a graphics diagnostic you can reproduce with synthetic buffers, see the
 | `diff` | Compare two archives by inflated payload; exit 1 if different |
 | `tree` | Recursive nested-archive tree |
 | `search` | Filter by magic, extension, size, content, `--grep-hex`, `--drawable` |
-| `catalog` | Full entry catalog with name recovery (dictionary + drawable labels + string candidates) |
+| `catalog` | Full entry catalog with name recovery and [versioned JSON export](docs/catalog_format.md) |
 | `extract` | Entries to disk with automatic zlib inflation |
 | `hexdump` | Raw hex of a single entry |
 | `replace` | In-place same-size payload swap |

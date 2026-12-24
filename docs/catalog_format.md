@@ -30,16 +30,17 @@ Use omitted fields for unavailable metadata. A hash or a candidate can help iden
 but may match more than one entry. Readers select the schema with `schema_version` and reject
 versions they do not support.
 
-## Mapping Forge9's current JSON
+## Export from Forge9
 
-`catalog --json` emits a bare array. To exchange it, group rows by root archive and emit a
-v1 document for each one. Supply `archive_id` from the agreed snapshot mapping, preferably
-processing each input archive separately so equal basenames stay distinct. Copy `path`,
-`kind`, `stored` and `inflated`, when known. Move a non-null `hash` to `name_hashes.joaat32`.
-Copy non-null names and their evidence, and keep each candidate's name and evidence.
-The exchange document derives identity from the archive and path, and name resolution from
-the name and candidates. The legacy `id`, `status` and candidate `confidence` fields are
-omitted. Forge9's CLI still emits the legacy layout.
+Pass the ID from the shared snapshot mapping as `--exchange-json` and supply one root archive.
+
+```sh
+forge9 catalog demo.rpf --exchange-json example:demo-v1 > catalog.json
+```
+
+The export includes the existing catalog's 32-bit name hash when available. Forge9's catalog
+does not yet read the 64-bit name hash from entries. The existing `catalog --json` option
+continues to emit its original array and can still accept multiple root archives.
 
 ## Synthetic examples
 

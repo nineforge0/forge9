@@ -1,6 +1,7 @@
 use forge9::{formats, modding, rpf9};
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
+use std::io::Write;
 use std::path::PathBuf;
 
 #[derive(Parser)]
@@ -67,6 +68,9 @@ enum Command {
         archives: Vec<PathBuf>,
         #[arg(long)]
         json: bool,
+        /// Export one root archive in the v1 exchange format using a shared snapshot ID
+        #[arg(long, value_name = "ARCHIVE_ID", conflicts_with = "json", value_parser = catalog_archive_id)]
+        exchange_json: Option<String>,
         /// Merge unique name hash matches into a sorted `hexhash name` dictionary
         #[arg(long, value_name = "PATH")]
         write_dict: Option<PathBuf>,
@@ -465,6 +469,9 @@ enum ModCommand {
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
+    if let Command::Catalog { archives, exchange_json: Some(_), .. } = &cli.command {
+        anyhow::ensure!(archives.len() == 1, "--exchange-json requires exactly one root archive");
+    }
     let dict = rpf9::hashes::Dict::load(cli.dict.as_deref())?;
     if let Command::Hash { name } = &cli.command {
         let h = rpf9::hashes::joaat(name);
@@ -532,7 +539,8 @@ fn main() -> Result<()> {
         },
         Command::Harvest { archives } => cmd_harvest(&archives, &crypto, &dict),
         Command::SchemaDb { archives, json } => cmd_schema_db(&archives, &crypto, &dict, json),
-        Command::Catalog { archives, json, write_dict } => cmd_catalog(&archives, &crypto, &dict, json, write_dict.as_deref()),
+        Command::Catalog { archives, json, exchange_json, write_dict } =>
+            cmd_catalog(&archives, &crypto, &dict, json, exchange_json.as_deref(), write_dict.as_deref()),
         Command::Extract { archive, output, select } => cmd_extract(&archive, &crypto, &output, select),
         Command::Hexdump { archive, index, limit } => cmd_hexdump(&archive, &crypto, index, limit),
         Command::Replace { archive, index, file, output } => cmd_replace(&archive, &crypto, index, &file, &output),
@@ -1222,7 +1230,72 @@ fn catalog_dict_entries(rows: &[CatalogRow]) -> (Vec<(u32, String)>, usize) {
     (out.into_iter().collect(), ambiguous.len())
 }
 
-fn cmd_catalog(paths: &[PathBuf], crypto: &rpf9::crypto::CryptoContext, dict: &rpf9::hashes::Dict, json: bool, write_dict: Option<&std::path::Path>) -> Result<()> {
+fn catalog_archive_id(value: &str) -> std::result::Result<String, String> {
+    let mut bytes = value.bytes();
+    if bytes.next().is_some_and(|b| b.is_ascii_alphanumeric())
+        && bytes.all(|b| b.is_ascii_alphanumeric() || b"._:-".contains(&b))
+    {
+        Ok(value.to_owned())
+    } else {
+        Err("archive ID must start with an ASCII letter or digit and contain only letters, digits, '.', '_', ':' or '-'".to_owned())
+    }
+}
+
+fn catalog_exchange_entry(row: &CatalogRow) -> serde_json::Value {
+    use serde_json::json;
+
+    const MAX_SAFE_INTEGER: u64 = (1 << 53) - 1;
+    let mut entry = serde_json::Map::new();
+    entry.insert("path".into(), json!(row.path));
+    entry.insert("kind".into(), json!(row.ext));
+    for (field, bytes) in [("stored", row.stored), ("inflated", row.inflated)] {
+        if bytes <= MAX_SAFE_INTEGER {
+            entry.insert(field.into(), json!(bytes));
+        }
+    }
+    if let Some(hash) = row.hash {
+        entry.insert("name_hashes".into(), json!({"joaat32": format!("{hash:#010x}")}));
+    }
+    if let Some(name) = row.name.as_deref().filter(|name| !name.is_empty()) {
+        entry.insert("name".into(), json!(name));
+        entry.insert("evidence".into(), json!(row.evidence));
+    }
+    if !row.candidates.is_empty() {
+        entry.insert("candidates".into(), json!(row.candidates.iter().map(|(name, evidence)| {
+            json!({"name": name, "evidence": evidence})
+        }).collect::<Vec<_>>()));
+    }
+    serde_json::Value::Object(entry)
+}
+
+fn serialize_catalog_exchange_entries<S: serde::Serializer>(
+    rows: &[CatalogRow], serializer: S,
+) -> std::result::Result<S::Ok, S::Error> {
+    serializer.collect_seq(rows.iter().map(catalog_exchange_entry))
+}
+
+fn write_catalog_exchange(mut output: impl Write, archive_id: &str, archive: &str, rows: &[CatalogRow]) -> Result<()> {
+    #[derive(serde::Serialize)]
+    struct Exchange<'a> {
+        schema_version: u8,
+        archive_id: &'a str,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        archive: Option<&'a str>,
+        #[serde(serialize_with = "serialize_catalog_exchange_entries")]
+        entries: &'a [CatalogRow],
+    }
+
+    let archive = (!archive.is_empty() && !archive.contains(['/', '\\'])
+        && !archive.chars().any(|c| c < ' ')).then_some(archive);
+    serde_json::to_writer_pretty(&mut output, &Exchange { schema_version: 1, archive_id, archive, entries: rows })?;
+    writeln!(output)?;
+    output.flush()?;
+    Ok(())
+}
+
+fn cmd_catalog(paths: &[PathBuf], crypto: &rpf9::crypto::CryptoContext, dict: &rpf9::hashes::Dict, json: bool,
+    exchange_json: Option<&str>, write_dict: Option<&std::path::Path>,
+) -> Result<()> {
     let raws = paths.iter().map(|p| map_file(p).with_context(|| format!("reading {}", p.display()))).collect::<Result<Vec<_>>>()?;
     let archives = paths.iter().zip(&raws).map(|(p, r)| Ok((p.file_name().unwrap_or_default().to_string_lossy().into_owned(), rpf9::reader::Archive::open(r, crypto)?)))
         .collect::<Result<Vec<_>>>()?;
@@ -1236,6 +1309,10 @@ fn cmd_catalog(paths: &[PathBuf], crypto: &rpf9::crypto::CryptoContext, dict: &r
         } else {
             eprintln!("wrote {total} dict entries ({added} new) to {}", out_path.display());
         }
+    }
+    if let Some(archive_id) = exchange_json {
+        let output = std::io::BufWriter::new(std::io::stdout().lock());
+        return write_catalog_exchange(output, archive_id, &archives[0].0, &rows);
     }
     if json {
         let records: Vec<_> = rows.iter().map(|r| serde_json::json!({
@@ -2829,6 +2906,57 @@ mod tests {
         let (unknown, found) = harvest(&archives, &crypto, &dict).unwrap();
         assert_eq!(unknown, 2);
         assert_eq!(found, [(s, "my_struct".to_string()), (m, "health_max".to_string())].into_iter().collect());
+    }
+
+    #[test]
+    fn catalog_exchange_maps_synthetic_rows_to_v1() {
+        let resolved = CatalogRow {
+            archive: "ignored.rpf".into(),
+            path: "0".into(),
+            hash: Some(0),
+            ext: "xml",
+            stored: 12,
+            inflated: 22,
+            name: Some("demo.xml".into()),
+            evidence: "dictionary",
+            candidates: Vec::new(),
+        };
+        let nested = CatalogRow {
+            path: "1/0".into(),
+            hash: None,
+            stored: 0,
+            inflated: 1 << 53,
+            name: None,
+            candidates: vec![("sample.xml".into(), "synthetic label".into())],
+            ..resolved.clone()
+        };
+        let mut bytes = Vec::new();
+        write_catalog_exchange(&mut bytes, "synthetic:demo-v1", "demo.rpf", &[resolved, nested]).unwrap();
+        assert_eq!(serde_json::from_slice::<serde_json::Value>(&bytes).unwrap(), serde_json::json!({
+            "schema_version": 1,
+            "archive_id": "synthetic:demo-v1",
+            "archive": "demo.rpf",
+            "entries": [
+                {
+                    "path": "0", "kind": "xml", "stored": 12, "inflated": 22,
+                    "name_hashes": {"joaat32": "0x00000000"},
+                    "name": "demo.xml", "evidence": "dictionary"
+                },
+                {
+                    "path": "1/0", "kind": "xml", "stored": 0,
+                    "candidates": [{"name": "sample.xml", "evidence": "synthetic label"}]
+                }
+            ]
+        }));
+    }
+
+    #[test]
+    fn catalog_exchange_accepts_a_snapshot_id_and_conflicts_with_legacy_json() {
+        let args = ["forge9", "catalog", "demo.rpf", "--exchange-json", "synthetic:demo-v1"];
+        assert!(matches!(Cli::try_parse_from(args).unwrap().command,
+            Command::Catalog { exchange_json: Some(id), json: false, .. } if id == "synthetic:demo-v1"));
+        assert!(Cli::try_parse_from([&args[..], &["--json"]].concat()).is_err());
+        assert!(Cli::try_parse_from(["forge9", "catalog", "demo.rpf", "--exchange-json", "../demo"]).is_err());
     }
 
     #[test]
