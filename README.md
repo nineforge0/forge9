@@ -101,7 +101,7 @@ For a graphics diagnostic you can reproduce with synthetic buffers, see the
 | `diff` | Compare two archives by inflated payload; exit 1 if different |
 | `tree` | Recursive nested-archive tree |
 | `search` | Filter by magic, extension, size, content, `--grep-hex`, `--drawable` |
-| `catalog` | Full entry catalog with name recovery (dictionary + drawable labels + string candidates) |
+| `catalog` | Full entry catalog with name recovery and [versioned JSON export](docs/catalog_format.md) |
 | `extract` | Entries to disk with automatic zlib inflation |
 | `hexdump` | Raw hex of a single entry |
 | `replace` | In-place same-size payload swap |
@@ -281,7 +281,7 @@ Container spec: [docs/rpf9_format.md](docs/rpf9_format.md).
 
 ## Documentation
 
-18 technical documents with KNOWN/UNKNOWN separation:
+Technical references and exchange formats:
 
 | Document | Covers |
 |---|---|
@@ -289,6 +289,7 @@ Container spec: [docs/rpf9_format.md](docs/rpf9_format.md).
 | [psin_format.md](docs/psin_format.md) | PSIN binary-XML: IFF chain, struct/enum schemas, block layout, DOM tree, pool refs |
 | [repack_validation.md](docs/repack_validation.md) | Byte-identical repacks, header signatures, loader analysis |
 | [mod_format.md](docs/mod_format.md) | Mod pack TOML spec |
+| [catalog_format.md](docs/catalog_format.md) | Versioned JSON catalog for sharing entry metadata between tools |
 | [drawable_format.md](docs/drawable_format.md) | Paged resources and drawable geometry |
 | [geometry_check.md](docs/geometry_check.md) | Reference buffer dumps, captured position checks |
 | [key_families.md](docs/key_families.md) | Key schedule families and their archive assignments |
