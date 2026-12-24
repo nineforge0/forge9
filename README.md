@@ -281,7 +281,7 @@ Container spec: [docs/rpf9_format.md](docs/rpf9_format.md).
 
 ## Documentation
 
-18 technical documents with KNOWN/UNKNOWN separation:
+Technical references and exchange formats:
 
 | Document | Covers |
 |---|---|
@@ -289,6 +289,7 @@ Container spec: [docs/rpf9_format.md](docs/rpf9_format.md).
 | [psin_format.md](docs/psin_format.md) | PSIN binary-XML: IFF chain, struct/enum schemas, block layout, DOM tree, pool refs |
 | [repack_validation.md](docs/repack_validation.md) | Byte-identical repacks, header signatures, loader analysis |
 | [mod_format.md](docs/mod_format.md) | Mod pack TOML spec |
+| [catalog_format.md](docs/catalog_format.md) | Versioned JSON catalog for sharing entry metadata between tools |
 | [drawable_format.md](docs/drawable_format.md) | Paged resources and drawable geometry |
 | [geometry_check.md](docs/geometry_check.md) | Reference buffer dumps, captured position checks |
 | [key_families.md](docs/key_families.md) | Key schedule families and their archive assignments |

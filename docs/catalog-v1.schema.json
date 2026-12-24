@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Forge9 catalog exchange v1",
+  "description": "Entry metadata for one root archive. The archive ID and entry path form the join key across catalogs.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "archive_id", "entries"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "archive_id": {
+      "description": "Case-sensitive identifier shared by producers for the same root archive snapshot.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9]",
+      "not": { "pattern": "[^A-Za-z0-9._:-]" }
+    },
+    "archive": {
+      "description": "Display basename for the root archive.",
+      "$ref": "#/$defs/text",
+      "not": { "pattern": "[/\\\\\\u0000-\\u001f]" }
+    },
+    "entries": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/entry" }
+    }
+  },
+  "$defs": {
+    "text": { "type": "string", "minLength": 1 },
+    "bytes": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+    "name_hashes": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "joaat32": { "type": "string", "maxLength": 10, "pattern": "^0x[0-9a-f]{8}$" },
+        "murmur3_x64_128_low64": { "type": "string", "maxLength": 18, "pattern": "^0x[0-9a-f]{16}$" }
+      }
+    },
+    "candidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "$ref": "#/$defs/text" },
+        "evidence": { "$ref": "#/$defs/text" }
+      }
+    },
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path"],
+      "dependentRequired": { "evidence": ["name"] },
+      "properties": {
+        "path": {
+          "description": "Zero-based entry indices from the root archive, separated by slashes.",
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)(/(0|[1-9][0-9]*))*$",
+          "not": { "pattern": "[^0-9/]" }
+        },
+        "kind": { "$ref": "#/$defs/text" },
+        "stored": { "$ref": "#/$defs/bytes" },
+        "inflated": { "$ref": "#/$defs/bytes" },
+        "name_hashes": { "$ref": "#/$defs/name_hashes" },
+        "name": { "$ref": "#/$defs/text" },
+        "evidence": { "$ref": "#/$defs/text" },
+        "candidates": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/candidate" }
+        }
+      }
+    }
+  }
+}

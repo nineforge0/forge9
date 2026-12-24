@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "archive_id": "synthetic:demo-v1",
+  "archive": "demo.rpf",
+  "entries": [
+    {
+      "path": "0",
+      "kind": "bin",
+      "stored": 5,
+      "inflated": 5,
+      "name_hashes": {
+        "joaat32": "0xc8fd181b",
+        "murmur3_x64_128_low64": "0xcbd8a7b341bd9b02"
+      },
+      "name": "hello",
+      "evidence": "Synthetic dictionary"
+    },
+    {
+      "path": "1",
+      "kind": "rpf",
+      "stored": 128
+    },
+    {
+      "path": "1/0",
+      "kind": "xml",
+      "stored": 32,
+      "inflated": 11,
+      "candidates": [
+        { "name": "demo.xml", "evidence": "Synthetic label" }
+      ]
+    },
+    {
+      "path": "1/1",
+      "stored": 0
+    }
+  ]
+}

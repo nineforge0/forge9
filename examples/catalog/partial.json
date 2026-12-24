@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "archive_id": "synthetic:demo-v1",
+  "archive": "demo-copy.rpf",
+  "entries": [
+    {
+      "path": "0",
+      "stored": 5
+    },
+    {
+      "path": "1/0",
+      "kind": "xml",
+      "stored": 32,
+      "name": "demo.xml",
+      "evidence": "Synthetic index"
+    }
+  ]
+}
